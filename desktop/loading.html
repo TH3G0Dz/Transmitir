@@ -1,10 +1,19 @@
 <!doctype html>
 <html lang="pt-BR">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
-  <title>TH Transmissões</title>
-  <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b1116;color:#f2f6f9;font:16px "Segoe UI",sans-serif}.box{text-align:center}.mark{margin:auto;width:54px;height:54px;display:grid;place-items:center;border-radius:15px;background:linear-gradient(135deg,#4d8aff,#35d7e8);color:#07121c;font-weight:900}p{color:#9aabb7}</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'">
+  <title>Abrindo o estúdio — TH Transmissões</title>
+  <link rel="stylesheet" href="../public/css/styles.css">
+  <link rel="stylesheet" href="picker.css">
 </head>
-<body><main class="box"><div class="mark">TH</div><h1>Preparando transmissão</h1><p>Iniciando o serviço e o endereço seguro…</p></main></body>
+<body class="loading-page">
+  <main class="loading" role="status">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">TH</span>Transmissões</div>
+    <h1>Abrindo o estúdio</h1>
+    <p>Preparando o endereço seguro da transmissão…</p>
+    <div class="loading-track" aria-hidden="true"></div>
+  </main>
+</body>
 </html>

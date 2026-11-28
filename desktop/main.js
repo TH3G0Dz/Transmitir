@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, Menu, nativeImage, session, Tray } from "electron";
 import { extractTunnelUrl, sameOrigin } from "./runtime.js";
+import { selectedWindowHandle, startWindowAudio } from "./window-audio.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const preload = path.join(here, "preload.cjs");
@@ -20,6 +21,14 @@ let publicOrigin;
 let broadcasting = false;
 let quitting = false;
 let balloonShown = false;
+let audioGrant = null;
+let windowAudio = null;
+
+function releaseAudio() {
+  audioGrant = null;
+  windowAudio?.stop();
+  windowAudio = null;
+}
 
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 if (!hasSingleInstanceLock) app.quit();
@@ -158,12 +167,14 @@ function configureCapture() {
   session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) =>
     callback(["display-capture", "clipboard-sanitized-write"].includes(permission) && trusted(webContents, details.requestingUrl)));
   session.defaultSession.setDisplayMediaRequestHandler(async (request, callback) => {
-    if (!sameOrigin(request.securityOrigin, publicOrigin)) return callback(null);
+    if (!sameOrigin(request.securityOrigin, publicOrigin) || request.frame !== mainWindow?.webContents.mainFrame || !request.userGesture) return callback({});
     try {
       const source = await chooseSource();
-      if (!source) return callback(null);
-      callback({ video: source, ...(request.audioRequested ? { audio: "loopback" } : {}) });
-    } catch { callback(null); }
+      if (!source || request.frame !== mainWindow?.webContents.mainFrame) return callback({});
+      releaseAudio();
+      audioGrant = request.audioRequested ? selectedWindowHandle(source.id) : null;
+      callback({ video: source });
+    } catch { callback({}); }
   });
 }
 
@@ -176,14 +187,17 @@ function createWindow() {
     show: false,
     title: "TH Transmissões",
     icon,
-    backgroundColor: "#0b1116",
+    backgroundColor: "#f5f4ee",
     webPreferences: { preload, contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
   mainWindow.setMenuBarVisibility(false);
   mainWindow.loadFile(path.join(here, "loading.html"));
   mainWindow.once("ready-to-show", () => mainWindow.show());
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  mainWindow.webContents.on("did-start-navigation", () => setBroadcasting(false));
+  mainWindow.webContents.on("did-start-navigation", (details) => {
+    if (details.isMainFrame && !details.isSameDocument) { releaseAudio(); setBroadcasting(false); }
+  });
+  mainWindow.webContents.on("render-process-gone", releaseAudio);
   const hideToTray = (event) => {
     event.preventDefault();
     mainWindow.hide();
@@ -235,13 +249,33 @@ async function startServices() {
 }
 
 function stopServices() {
+  releaseAudio();
   finishPicker(null);
   tunnelProcess?.kill();
   serverProcess?.kill();
 }
 
 ipcMain.on("desktop:broadcasting", (event, active) => {
-  if (event.sender === mainWindow?.webContents) setBroadcasting(active === true);
+  if (event.sender === mainWindow?.webContents) {
+    if (!active) releaseAudio();
+    setBroadcasting(active === true);
+  }
+});
+ipcMain.handle("desktop:start-window-audio", async (event) => {
+  const frame = event.senderFrame;
+  if (!frame || frame !== mainWindow?.webContents.mainFrame || !sameOrigin(frame.url, publicOrigin) || !audioGrant) return null;
+  const handle = audioGrant;
+  audioGrant = null;
+  const executable = app.isPackaged ? path.join(process.resourcesPath, "window-audio.exe") : path.join(app.getAppPath(), "vendor", "window-audio.exe");
+  const capture = startWindowAudio(executable, handle, (id, data) => {
+    if (frame.detached || mainWindow?.isDestroyed() || frame !== mainWindow?.webContents.mainFrame) return;
+    frame.send("desktop:window-audio", id, data);
+  });
+  windowAudio = capture;
+  return await capture.ready && windowAudio === capture ? capture.id : null;
+});
+ipcMain.on("desktop:stop-window-audio", (event, id) => {
+  if (event.sender === mainWindow?.webContents && windowAudio?.id === id) releaseAudio();
 });
 ipcMain.on("desktop:source-selected", (event, id) => {
   if (event.sender === pickerWindow?.webContents) finishPicker(typeof id === "string" ? id : null);

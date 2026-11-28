@@ -7,3 +7,6 @@ coverage/
 release/
 dist/
 vendor/cloudflared.exe
+vendor/window-audio.exe
+vendor/window-audio.obj
+vendor/npm-notices.txt

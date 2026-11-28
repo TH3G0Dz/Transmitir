@@ -5,14 +5,67 @@ export const QUALITY_PROFILES = Object.freeze({
   "1440p60": { label: "1440p · 60 FPS", width: 2560, height: 1440, fps: 60, bitrate: 20_000_000 }
 });
 
-export function captureScreen(profileKey, includeAudio) {
+const audioCleanups = new WeakMap();
+
+async function attachWindowAudio(stream, desktop) {
+  if (!globalThis.MediaStreamTrackGenerator || !globalThis.AudioData) return;
+  const id = await desktop.startWindowAudio();
+  if (!id) return;
+  const video = stream.getVideoTracks()[0];
+  let unsubscribe, writer, track;
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    unsubscribe?.();
+    video?.removeEventListener("ended", close);
+    desktop.stopWindowAudio(id);
+    writer?.close().catch(() => {});
+    if (track) { track.stop(); stream.removeTrack(track); }
+    audioCleanups.delete(stream);
+    stream.dispatchEvent(new Event("captureaudiochange"));
+  };
+  try {
+    if (!video || video.readyState !== "live") { close(); return; }
+    track = new MediaStreamTrackGenerator({ kind: "audio" });
+    writer = track.writable.getWriter();
+    let timestamp = Math.round(performance.now() * 1000);
+    unsubscribe = desktop.onWindowAudio((packetId, data) => {
+      if (packetId !== id || closed) return;
+      if (!data) { close(); return; }
+      const numberOfFrames = data.byteLength / 4;
+      const packetTime = timestamp;
+      timestamp = Math.max(timestamp + numberOfFrames / 48000 * 1e6, Math.round(performance.now() * 1000));
+      if (writer.desiredSize <= 0) return;
+      const packet = new AudioData({ format: "s16", sampleRate: 48000, numberOfChannels: 2, numberOfFrames, timestamp: packetTime, data });
+      writer.write(packet).catch(close).finally(() => packet.close());
+    });
+    stream.addTrack(track);
+    audioCleanups.set(stream, close);
+    video.addEventListener("ended", close, { once: true });
+  } catch { close(); }
+}
+
+export async function captureScreen(profileKey, includeAudio) {
   const profile = QUALITY_PROFILES[profileKey] ?? QUALITY_PROFILES["1080p30"];
   if (!navigator.mediaDevices?.getDisplayMedia) throw new Error("Este dispositivo não oferece captura de tela compatível.");
   // A chamada começa diretamente após o clique do usuário, como exige a plataforma.
-  return navigator.mediaDevices.getDisplayMedia({
+  const stream = await navigator.mediaDevices.getDisplayMedia({
     video: { width: { ideal: profile.width }, height: { ideal: profile.height }, frameRate: { ideal: profile.fps, max: profile.fps } },
-    audio: includeAudio
+    audio: includeAudio,
+    systemAudio: "exclude",
+    windowAudio: "exclude",
+    surfaceSwitching: "exclude"
   });
+  const desktop = globalThis.desktopApp;
+  // Browsers may ignore picker hints. Only a confirmed browser tab keeps its native audio.
+  if (desktop || !includeAudio || stream.getVideoTracks()[0]?.getSettings().displaySurface !== "browser") {
+    for (const track of stream.getAudioTracks()) { track.stop(); stream.removeTrack(track); }
+  }
+  if (desktop && includeAudio) {
+    try { await attachWindowAudio(stream, desktop); } catch { /* Video remains usable without process audio. */ }
+  }
+  return stream;
 }
 
 export function setCaptureContentHint(stream, hint) {
@@ -32,5 +85,6 @@ export async function applyCaptureProfile(stream, profileKey) {
 }
 
 export function stopMedia(stream) {
+  audioCleanups.get(stream)?.();
   for (const track of stream?.getTracks() ?? []) track.stop();
 }

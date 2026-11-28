@@ -21,7 +21,8 @@ function showMessage(text, bad = false) { ui.message.textContent = text; ui.mess
 function updateCount(count) { ui.count.textContent = `${count} ${count === 1 ? "espectador" : "espectadores"}`; }
 function updateConnection() {
   const states = [...peers.values()].map((item) => item.pc.connectionState);
-  if (!states.length) ui.state.textContent = "Sala pronta; aguardando espectadores";
+  if (!stream) ui.state.textContent = "Nenhuma transmissão ativa";
+  else if (!states.length) ui.state.textContent = "Aguardando espectadores";
   else if (states.includes("connected")) ui.state.textContent = "Conectado com espectador";
   else if (states.includes("failed")) ui.state.textContent = "Uma conexão falhou; tentando recuperar";
   else ui.state.textContent = "Negociando conexão…";
@@ -36,15 +37,14 @@ async function fetchIce(roomId, token, role) {
 async function makePeer(viewerId) {
   if (peers.has(viewerId) || pendingPeers.has(viewerId) || !stream || !signal?.connected) return;
   const currentSignal = signal;
-  const currentStream = stream;
   const currentRoomId = roomId;
   const currentHostToken = hostToken;
   pendingPeers.set(viewerId, currentSignal);
   let peer;
   try {
     const iceServers = await fetchIce(currentRoomId, currentHostToken, "host");
-    if (pendingPeers.get(viewerId) !== currentSignal || signal !== currentSignal || stream !== currentStream || !currentSignal.connected) return;
-    const { pc, sender, audioSender, preferredCodec } = createHostPeerConnection(currentStream, iceServers, {
+    if (pendingPeers.get(viewerId) !== currentSignal || signal !== currentSignal || !stream || !currentSignal.connected) return;
+    const { pc, sender, audioSender, preferredCodec } = createHostPeerConnection(stream, iceServers, {
       onIceCandidate: (candidate) => { if (peers.get(viewerId)?.pc === pc && signal === currentSignal && signal.connected) signal.send({ type: "ice", target: viewerId, candidate }); },
       onStateChange: updateConnection
     });
@@ -166,6 +166,14 @@ function watchVideoTrack(track) {
 }
 
 function updatePreviewDetails(source) {
+  function updateAudio() {
+    if (stream !== source) return;
+    $("captureAudioStatus").textContent = source.getAudioTracks().some((track) => track.readyState === "live")
+      ? (globalThis.desktopApp ? "Áudio do aplicativo" : "Áudio da guia") : "Sem áudio";
+  }
+  updateAudio();
+  source.addEventListener("captureaudiochange", updateAudio);
+  source.getAudioTracks()[0]?.addEventListener("ended", updateAudio, { once: true });
   ui.preview.srcObject = source;
   ui.empty.classList.add("hidden");
   const settings = source.getVideoTracks()[0]?.getSettings() ?? {};
@@ -188,9 +196,6 @@ async function changeSource() {
   showMessage("Escolha a nova tela ou janela no aplicativo…");
   let nextStream;
   const previousStream = stream;
-  const previousVideo = previousStream.getVideoTracks()[0];
-  const previousAudio = previousStream.getAudioTracks()[0] ?? null;
-  const peerSnapshot = [...peers.values()];
   try {
     // getDisplayMedia must be called directly from this button gesture.
     nextStream = await captureScreen(ui.quality.value, ui.audio.checked);
@@ -200,25 +205,26 @@ async function changeSource() {
     const nextAudio = nextStream.getAudioTracks()[0] ?? null;
     setCaptureContentHint(nextStream, ui.contentMode.value);
     stream = nextStream;
-
-    const replacements = await Promise.allSettled(peerSnapshot.map((peer) => replacePeerSource(peer, nextVideo, nextAudio)));
-    const failed = replacements.find((result) => result.status === "rejected");
-    if (failed) throw failed.reason;
-
     watchVideoTrack(nextVideo);
     updatePreviewDetails(nextStream);
+    // End the old source before a peer can receive new video alongside its old audio.
     stopMedia(previousStream);
-    showMessage("Fonte alterada. A sala e o link continuam os mesmos.");
+    await Promise.all([...peers].map(async ([id, peer]) => {
+      try { await replacePeerSource(peer, nextVideo, nextAudio); }
+      catch {
+        if (peers.get(id) !== peer || stream !== nextStream) return;
+        peer.pc.close();
+        peers.delete(id);
+        pendingPeers.delete(id);
+        await makePeer(id);
+      }
+    }));
+    if (stream === nextStream) showMessage("Fonte alterada. A sala e o link continuam os mesmos.");
   } catch (error) {
-    if (stream !== previousStream) { stopMedia(nextStream); return; }
-    stream = previousStream;
-    if (nextStream) {
-      await Promise.allSettled([...peers.values()].map((peer) => replacePeerSource(peer, previousVideo, previousAudio)));
-      stopMedia(nextStream);
-    }
-    ui.preview.srcObject = previousStream;
+    if (stream !== previousStream) return;
+    stopMedia(nextStream);
     if (error.name === "NotAllowedError" || error.name === "AbortError") {
-      showMessage("Seleção cancelada; a transmissão atual continua.");
+      showMessage("Seleção cancelada. A transmissão atual continua.");
     } else {
       showMessage(`Não foi possível mudar a fonte: ${error.message}`, true);
     }
@@ -237,7 +243,6 @@ async function start() {
   try {
     stream = await capturePromise;
     setCaptureContentHint(stream, ui.contentMode.value);
-    ui.preview.srcObject = stream; ui.empty.classList.add("hidden");
     ui.codecStat.textContent = getSupportedVideoCodecs().join(", ") || "Negociado pelo aplicativo";
     updatePreviewDetails(stream);
     const response = await fetch("/api/rooms", { method: "POST" });
@@ -255,6 +260,8 @@ async function start() {
     showMessage(stream.getAudioTracks().length ? "Transmissão ativa com áudio disponível." : ui.audio.checked ? "Transmissão ativa. A fonte escolhida não forneceu áudio." : "Transmissão ativa sem áudio.");
   } catch (error) {
     stopMedia(stream); stream = null; globalThis.desktopApp?.setBroadcasting(false); ui.preview.srcObject = null; ui.empty.classList.remove("hidden");
+    $("captureAudioStatus").textContent = "Sem áudio";
+    ui.share.classList.add("hidden"); ui.link.value = "";
     signal?.close(); signal = null; hostJoined = false; roomId = null; hostToken = null; ui.start.disabled = false;
     showMessage(error.message, true);
   }
@@ -270,6 +277,8 @@ function stop() {
   stopMedia(stream); stream = null; roomId = null; hostToken = null;
   globalThis.desktopApp?.setBroadcasting(false);
   ui.preview.srcObject = null; ui.empty.classList.remove("hidden");
+  $("captureAudioStatus").textContent = "Sem áudio";
+  ui.share.classList.add("hidden"); ui.link.value = "";
   ui.start.classList.remove("hidden"); ui.start.disabled = false; ui.changeSource.disabled = false; ui.changeSource.classList.add("hidden"); ui.stop.disabled = true; ui.stop.classList.add("hidden");
   ui.badge.classList.remove("live"); ui.badge.innerHTML = "<i></i> Encerrado";
   ui.resolutionStat.textContent = "—"; ui.bitrateStat.textContent = "—"; ui.rttStat.textContent = "—"; ui.codecStat.textContent = "—";
@@ -319,3 +328,6 @@ setInterval(async () => {
 }, 2000);
 
 updateCount(0);
+$("audioHelp").textContent = globalThis.desktopApp
+  ? "Ao escolher uma janela, inclui o som do aplicativo e de seus processos, inclusive outras janelas dele. A tela inteira fica sem áudio."
+  : "Escolha uma guia e autorize o áudio no navegador. Janelas e telas inteiras ficam sem áudio.";

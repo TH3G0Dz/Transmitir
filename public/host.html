@@ -1,43 +1,73 @@
 <!doctype html>
 <html lang="pt-BR">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0b1116"><title>Painel do transmissor — TH Transmissões</title>
-  <link rel="stylesheet" href="/css/styles.css"><script type="module" src="/js/host.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f4ee">
+  <title>Estúdio de transmissão — TH Transmissões</title>
+  <link rel="stylesheet" href="/css/styles.css">
+  <script type="module" src="/js/host.js"></script>
 </head>
 <body>
-  <header class="topbar shell"><a class="brand" href="/" aria-label="TH Transmissões — início"><span class="brand-mark" aria-hidden="true">TH</span><span>Transmissões</span></a><span class="top-note">ESTÚDIO DE TRANSMISSÃO</span></header>
+  <header class="shell masthead">
+    <a class="brand" href="/" aria-label="TH Transmissões — início"><span class="brand-mark" aria-hidden="true">TH</span>Transmissões</a>
+    <span id="liveBadge" class="badge" role="status"><i aria-hidden="true"></i> Pronto</span>
+  </header>
   <main class="shell workspace">
-    <div class="page-heading"><div><p class="eyebrow">SUA SALA</p><h1>Compartilhe sua tela</h1><p class="muted">Escolha uma qualidade e inicie. O aplicativo pedirá qual tela ou janela deve capturar.</p></div><span id="liveBadge" class="badge"><i></i> Pronto</span></div>
+    <div class="page-heading"><h1>Estúdio de transmissão</h1><p>Ao iniciar, escolha o que mostrar. Depois, convide quem vai assistir.</p></div>
     <div class="host-grid">
-      <section class="panel preview-panel">
-        <div class="panel-head"><div><h2>Prévia</h2><p id="connectionState" class="muted small">A transmissão ainda não começou</p></div><span id="viewerCount" class="count-pill">0 espectadores</span></div>
-        <div class="video-frame host-frame"><video id="preview" autoplay muted playsinline></video><div id="previewEmpty" class="empty-state"><div class="screen-icon">▣</div><p>Sua tela aparecerá aqui</p></div></div>
-        <div class="stats-row"><div><span>Resolução / FPS</span><strong id="resolutionStat">—</strong></div><div><span>Envio total</span><strong id="bitrateStat">—</strong></div><div><span>RTT</span><strong id="rttStat">—</strong></div><div><span>Codec</span><strong id="codecStat">—</strong></div></div>
+      <section class="preview-panel" aria-labelledby="previewTitle">
+        <div class="panel-head"><h2 id="previewTitle">Monitor</h2><span id="viewerCount" class="count-pill">0 espectadores</span></div>
+        <div class="monitor">
+          <div class="video-frame">
+            <video id="preview" aria-label="Prévia da fonte compartilhada" autoplay muted playsinline></video>
+            <div id="previewEmpty" class="empty-state"><div class="standby-mark" aria-hidden="true">TH</div><p>Aguardando fonte</p></div>
+          </div>
+          <div class="monitor-status"><span id="connectionState">Captura em espera</span><span id="captureAudioStatus" role="status">Sem áudio</span></div>
+        </div>
+        <dl class="stats-row">
+          <div><dt>Resolução / FPS</dt><dd id="resolutionStat">—</dd></div>
+          <div><dt>Envio total</dt><dd id="bitrateStat">—</dd></div>
+          <div><dt>Latência (RTT)</dt><dd id="rttStat">—</dd></div>
+          <div><dt>Codec</dt><dd id="codecStat">—</dd></div>
+        </dl>
+        <div id="sharePanel" class="share-panel hidden">
+          <label class="field-label" for="shareLink">Link para espectadores</label>
+          <div class="copy-row"><input id="shareLink" readonly><button id="copyButton" class="button secondary" type="button">Copiar</button></div>
+          <p id="copyStatus" class="field-help" role="status">Qualquer pessoa com o link pode entrar enquanto a sala estiver ativa.</p>
+        </div>
       </section>
-      <aside class="panel control-panel">
-        <div><p class="eyebrow">CONTROLES</p><h2>Configuração</h2></div>
-        <label class="field-label" for="quality">Qualidade desejada</label>
-        <select id="quality" class="select-control">
-          <option value="720p60">720p · 60 FPS · até ~6 Mbps</option>
-          <option value="1080p30" selected>1080p · 30 FPS · até ~8 Mbps</option>
-          <option value="1080p60">1080p · 60 FPS · até ~12 Mbps</option>
-          <option value="1440p60">1440p · 60 FPS · até ~20 Mbps</option>
-        </select>
-        <small id="qualityHelp" class="muted small">O app prioriza manter a resolução e não reduz manualmente o bitrate. Cada espectador usa upload adicional; o resultado também depende da sua conexão.</small>
-        <label class="field-label" for="contentMode">Otimização da imagem</label>
-        <select id="contentMode" class="select-control" aria-describedby="contentModeHelp">
-          <option value="motion" selected>Vídeo ou jogo (movimento)</option>
-          <option value="detail">Texto ou apresentação (detalhes)</option>
-        </select>
-        <small id="contentModeHelp" class="muted small">O aplicativo prioriza o tipo de imagem escolhido; a resolução não muda.</small>
-        <label class="check-row"><input id="audioToggle" type="checkbox" checked><span><strong>Compartilhar áudio do computador</strong><small>Vale ao iniciar ou mudar a tela. No Windows, inclui o áudio reproduzido pelo sistema.</small></span></label>
-        <button id="startButton" class="button primary full">Iniciar transmissão</button>
-        <button id="changeSourceButton" class="button secondary full hidden">Mudar tela ou janela</button>
-        <button id="stopButton" class="button danger full" disabled>Encerrar transmissão</button>
-        <div id="sharePanel" class="share-panel hidden"><label class="field-label" for="shareLink">Link para espectadores</label><div class="copy-row"><input id="shareLink" readonly aria-label="Link da sala"><button id="copyButton" class="button secondary">Copiar</button></div><p id="copyStatus" class="small muted" aria-live="polite">Qualquer pessoa com o link pode entrar enquanto a sala estiver ativa.</p></div>
-        <p id="hostMessage" class="notice" role="status" aria-live="polite">Pronto para iniciar. Sua tela não será capturada sem autorização.</p>
-      </aside>
+      <section class="control-panel" aria-labelledby="configTitle">
+        <div class="panel-head"><h2 id="configTitle">Configuração</h2></div>
+        <div class="field">
+          <label class="field-label" for="quality">Qualidade do vídeo</label>
+          <select id="quality" aria-describedby="qualityHelp">
+            <option value="720p60">720p · 60 FPS · até 6 Mbps</option>
+            <option value="1080p30" selected>1080p · 30 FPS · até 8 Mbps</option>
+            <option value="1080p60">1080p · 60 FPS · até 12 Mbps</option>
+            <option value="1440p60">1440p · 60 FPS · até 20 Mbps</option>
+          </select>
+          <p id="qualityHelp" class="field-help">O limite de envio vale para cada espectador.</p>
+        </div>
+        <div class="field">
+          <label class="field-label" for="contentMode">Tipo de conteúdo</label>
+          <select id="contentMode" aria-describedby="contentModeHelp">
+            <option value="motion" selected>Vídeo ou jogo</option>
+            <option value="detail">Texto ou apresentação</option>
+          </select>
+          <p id="contentModeHelp" class="field-help">Prioriza a fluidez do vídeo ou a nitidez do texto.</p>
+        </div>
+        <div class="audio-field">
+          <label class="check-row"><input id="audioToggle" type="checkbox" aria-describedby="audioHelp"><span>Compartilhar áudio da fonte</span></label>
+          <p id="audioHelp" class="field-help">No navegador, escolha uma guia compatível e habilite o áudio dela.</p>
+        </div>
+        <div class="action-stack">
+          <button id="startButton" class="button primary" type="button">Iniciar transmissão</button>
+          <button id="changeSourceButton" class="button secondary hidden" type="button">Mudar tela ou janela</button>
+          <button id="stopButton" class="button danger hidden" type="button" disabled>Encerrar transmissão</button>
+        </div>
+        <p id="hostMessage" class="notice" role="status">Sua tela será capturada após a escolha da fonte.</p>
+      </section>
     </div>
   </main>
 </body>

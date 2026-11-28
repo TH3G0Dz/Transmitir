@@ -1,9 +1,22 @@
 <!doctype html>
 <html lang="pt-BR">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' data:; style-src 'self'; script-src 'self'; img-src data:">
-  <title>Escolher conteúdo</title><link rel="stylesheet" href="picker.css"><script type="module" src="picker.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src data:">
+  <title>Escolher fonte — TH Transmissões</title>
+  <link rel="stylesheet" href="../public/css/styles.css">
+  <link rel="stylesheet" href="picker.css">
+  <script type="module" src="picker.js"></script>
 </head>
-<body><header><div><h1>O que você quer compartilhar?</h1><p>Restaure janelas minimizadas e clique em Atualizar.</p></div><div class="actions"><button id="refresh" type="button">Atualizar</button><button id="cancel" type="button">Cancelar</button></div></header><main id="sources" aria-live="polite"></main></body>
+<body>
+  <main class="picker">
+    <header class="picker-head">
+      <div><h1>Escolher fonte</h1><p>Selecione uma tela ou janela. Para ver janelas minimizadas, restaure-as e atualize a lista.</p></div>
+      <div class="picker-actions"><button id="refresh" class="button secondary" type="button">Atualizar</button><button id="cancel" class="button secondary" type="button">Cancelar</button></div>
+    </header>
+    <p id="sourceStatus" role="status">Buscando fontes…</p>
+    <div id="sources" class="sources"></div>
+  </main>
+</body>
 </html>

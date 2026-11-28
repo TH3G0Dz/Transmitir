@@ -1,28 +1,30 @@
 <!doctype html>
 <html lang="pt-BR">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0b1116"><title>TH Transmissões — compartilhar tela</title>
-  <link rel="stylesheet" href="/css/styles.css"><script type="module" src="/js/home.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f4ee">
+  <title>TH Transmissões — compartilhar tela</title>
+  <link rel="stylesheet" href="/css/styles.css">
+  <script type="module" src="/js/home.js"></script>
 </head>
-<body>
-  <main class="landing shell">
-    <a class="brand" href="/" aria-label="TH Transmissões — início"><span class="brand-mark" aria-hidden="true">TH</span><span>Transmissões</span></a>
-    <section class="hero">
+<body class="landing-page">
+  <header class="shell masthead">
+    <a class="brand" href="/" aria-label="TH Transmissões — início"><span class="brand-mark" aria-hidden="true">TH</span>Transmissões</a>
+  </header>
+  <main class="shell landing">
+    <section class="hero" aria-labelledby="heroTitle">
       <div class="hero-copy">
-        <p class="eyebrow">COMPARTILHAMENTO DE TELA PELO NAVEGADOR</p>
-        <h1>Mostre sua tela.<br><span>Em tempo real.</span></h1>
-        <p class="lead">Crie uma sala privada e envie o link para quem vai assistir. Sem conta e sem instalar nada.</p>
-        <a class="button primary large" href="/host.html">Iniciar transmissão <span aria-hidden="true">↗</span></a>
-        <p class="fine-print">Você escolhe o que compartilhar no diálogo seguro do navegador.</p>
+        <h1 id="heroTitle">Sua tela,<br><em>ao vivo.</em></h1>
+        <p>Abra uma sala e envie o link. Quem recebe pode acompanhar sua tela pelo navegador, sem criar conta nem instalar o app.</p>
+        <a class="button primary" href="/host.html">Abrir estúdio <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></a>
       </div>
-      <div class="broadcast-card" aria-hidden="true">
-        <div class="broadcast-head"><span class="broadcast-light"></span><span>PRÉVIA DA CAPTURA</span><span class="broadcast-live">AO VIVO</span></div>
-        <div class="broadcast-screen"><span class="broadcast-crosshair">+</span><span class="broadcast-mark">TH</span><strong>Seu conteúdo<br>aparece aqui</strong><span class="broadcast-corner"></span></div>
-        <div class="broadcast-sources"><span>TELA</span><span>JANELA</span><span>GUIA</span></div>
+      <div class="station-monitor" aria-hidden="true">
+        <div class="test-pattern"><div class="target"><span>TH</span></div></div>
+        <div class="monitor-base"><span class="speaker"></span><span class="lamp"></span></div>
       </div>
     </section>
-    <footer class="landing-footer"><span>WebRTC ponto a ponto</span><span>Não gravamos sua transmissão</span></footer>
   </main>
+  <footer class="shell landing-footer"><span>Conexão ponto a ponto · WebRTC</span><span>O app não grava a transmissão.</span></footer>
 </body>
 </html>

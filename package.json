@@ -1,6 +1,7 @@
 {
   "name": "webshare",
-  "version": "1.0.2",
+  "version": "1.0.3",
+  "license": "MIT",
   "private": true,
   "description": "Compartilhamento de tela P2P via WebRTC com sinalização própria.",
   "type": "module",
@@ -14,7 +15,9 @@
     "desktop": "electron .",
     "prepare:icon": "node scripts/prepare-icon.js",
     "prepare:cloudflared": "node scripts/prepare-cloudflared.js",
-    "dist:win": "npm run prepare:icon && npm run prepare:cloudflared && electron-builder --win nsis --x64",
+    "prepare:audio": "scripts\\build-window-audio.cmd",
+    "prepare:notices": "node scripts/prepare-notices.js",
+    "dist:win": "npm run prepare:icon && npm run prepare:cloudflared && npm run prepare:audio && npm run prepare:notices && electron-builder --win nsis --x64",
     "test": "node --test"
   },
   "dependencies": {
@@ -30,11 +33,16 @@
     },
     "files": [
       "desktop/**/*",
+      "!desktop/native/**/*",
       "public/**/*",
       "server/**/*",
       "package.json"
     ],
     "extraResources": [
+      { "from": "vendor/window-audio.exe", "to": "window-audio.exe" },
+      { "from": "LICENSE", "to": "licenses/TH-Transmissoes.txt" },
+      { "from": "licenses", "to": "licenses" },
+      { "from": "vendor/npm-notices.txt", "to": "licenses/npm.txt" },
       {
         "from": "vendor/cloudflared.exe",
         "to": "cloudflared.exe"

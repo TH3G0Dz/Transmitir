@@ -29,8 +29,7 @@ function paint(x, y, red, green, blue, alpha = 255) {
 for (let y = 0; y < height; y += 1) {
   for (let x = 0; x < width; x += 1) {
     if (!insideRoundedSquare(x, y)) continue;
-    const mix = (x + y) / (width + height - 2);
-    paint(x, y, Math.round(77 - 24 * mix), Math.round(138 + 77 * mix), Math.round(255 - 23 * mix));
+    paint(x, y, 190, 60, 30);
   }
 }
 
@@ -44,7 +43,7 @@ for (const [index, letter] of ["T", "H"].entries()) {
     for (const [column, filled] of [...line].entries()) {
       if (filled !== "1") continue;
       for (let y = 0; y < scale; y += 1) {
-        for (let x = 0; x < scale; x += 1) paint(startX + index * (letterWidth + gap) + column * scale + x, startY + row * scale + y, 7, 18, 28);
+        for (let x = 0; x < scale; x += 1) paint(startX + index * (letterWidth + gap) + column * scale + x, startY + row * scale + y, 255, 250, 244);
       }
     }
   }

@@ -4,7 +4,7 @@ Aplicativo desktop para Windows que compartilha uma tela ou janela ao vivo. O tr
 
 ## Usar no Windows
 
-1. Na [página de releases](https://github.com/TH3G0Dz/Transmitir/releases/latest), baixe `TH-Transmissoes-Setup-1.0.2.exe`.
+1. Baixe o instalador disponível na [página de releases](https://github.com/TH3G0Dz/Transmitir/releases/latest) ou utilize o instalador gerado localmente.
 2. Instale e abra **TH Transmissões**.
 3. Aguarde o app preparar o endereço seguro.
 4. Clique em **Iniciar transmissão** e escolha uma tela ou janela.
@@ -22,6 +22,8 @@ O Quick Tunnel cria um endereço temporário. Ao reabrir o app, compartilhe o no
 
 Requisitos: Node.js 20.6+, Git e `cloudflared.exe` instalado ou indicado em `CLOUDFLARED_PATH`.
 
+Para compilar o capturador de áudio no Windows, instale o Visual Studio Build Tools com C++ x64 e Windows SDK 10.0.20348 ou posterior. O instalador já inclui o capturador compilado.
+
 Abra o PowerShell e execute:
 
 ```powershell
@@ -34,6 +36,7 @@ npm.cmd install
 Abra o aplicativo desktop em desenvolvimento:
 
 ```powershell
+npm.cmd run prepare:audio
 npm.cmd run desktop
 ```
 
@@ -43,7 +46,7 @@ Gere o instalador independente:
 npm.cmd run dist:win
 ```
 
-O arquivo final fica em `release\TH-Transmissoes-Setup-1.0.2.exe`. O instalador cria o atalho **TH Transmissões** na área de trabalho.
+O arquivo final fica em `release\TH-Transmissoes-Setup-1.0.3.exe`. O instalador cria o atalho **TH Transmissões** na área de trabalho.
 
 ## Como a transmissão funciona
 
@@ -60,7 +63,9 @@ O túnel público disponibiliza a página e o servidor de sinalização; ele nã
 - O painel oferece perfis de 720p, 1080p e 1440p. Os valores de Mbps são limites máximos; o dispositivo e a conexão determinam o valor real.
 - O app tenta preservar a resolução quando a conexão fica limitada. Uma conexão com pouco upload ainda pode reduzir a qualidade.
 - Em P2P, o perfil padrão pode usar até cerca de 8 Mbps de upload por espectador. Quatro espectadores podem exigir aproximadamente 32 Mbps de upload, além da sobrecarga da rede.
-- Para transmitir áudio, habilite **Compartilhar áudio do computador**. No Windows, o app captura o áudio reproduzido pelo sistema.
+- O áudio começa desmarcado. Marque **Compartilhar áudio da fonte** antes de iniciar ou mudar a fonte. O monitor mostra se há uma faixa de áudio.
+- No app Windows, escolher uma janela compartilha o som do processo que a possui e dos seus filhos. Outras janelas ou guias do mesmo aplicativo podem ser ouvidas. Essa captura requer suporte ao loopback por processo (build 20348 ou posterior). A tela inteira e as fontes sem suporte são transmitidas sem áudio.
+- Para isolar uma única guia, abra o estúdio no navegador, escolha a guia e habilite o áudio no seletor. Janelas e telas inteiras escolhidas pelo navegador ficam sem áudio.
 - **Mudar tela ou janela** substitui a fonte nas conexões atuais. A mudança não cria outra sala nem troca o link.
 
 ## Segurança e privacidade
@@ -113,6 +118,12 @@ Os testes automatizados verificam configuração, desktop, tokens, salas, expira
 - **O endereço público não funciona:** confira a internet e se firewall ou antivírus bloquearam o Cloudflare Tunnel.
 - **A sala fica indisponível:** inicie a transmissão antes de abrir o link e compartilhe o link completo mostrado pelo painel. Reiniciar o servidor encerra a sala antiga.
 - **O espectador entra, mas não vê vídeo:** teste primeiro na mesma rede; confira firewall, NAT e configuração TURN.
-- **Sem áudio:** confirme que **Compartilhar áudio do computador** estava marcado antes de escolher a fonte.
+- **Sem áudio:** marque **Compartilhar áudio da fonte**, escolha novamente uma janela compatível no app ou uma guia no navegador e confira o estado abaixo da prévia. O espectador pode usar **Ativar som**.
 - **O navegador não aparece na lista:** restaure a janela; janelas minimizadas ou em outra área de trabalho não são oferecidas pelo Windows. Depois clique em **Atualizar**.
 - **Imagem travando ou perdendo qualidade:** confira o upload do transmissor, a quantidade de espectadores, o perfil selecionado e o uso de CPU.
+
+## Licença
+
+Os autores distribuem o código próprio do TH Transmissões sob a [licença MIT](LICENSE). Inclua a licença e o aviso de copyright ao redistribuir cópias ou partes substanciais.
+
+O instalador também distribui componentes com licenças próprias. Os avisos de Electron e Chromium ficam no diretório de instalação. A pasta `resources/licenses` reúne a MIT do projeto, os avisos das dependências npm e os do cloudflared com seu runtime Go. O uso do serviço de túnel está sujeito aos [termos da Cloudflare](https://www.cloudflare.com/terms/).

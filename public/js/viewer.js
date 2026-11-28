@@ -19,6 +19,8 @@ function setOverlay(title, text, ended = false, retry = false) {
   $("overlayTitle").textContent = title;
   $("overlayText").textContent = text;
   overlay.classList.toggle("ended", ended);
+  audioStatus.hidden = ended;
+  if (ended) playButton.classList.add("hidden");
   $("retryButton").classList.toggle("hidden", !retry);
   overlay.classList.remove("hidden");
 }
@@ -35,7 +37,7 @@ function updateAudioStatus() {
   soundButton.setAttribute("aria-label", available ? (video.muted ? "Ativar áudio" : "Silenciar áudio") : "Nenhuma faixa de áudio recebida");
   audioStatus.textContent = available
     ? (video.muted ? "Áudio recebido. Toque em “Ativar som” se estiver mudo." : "Áudio ativo.")
-    : "Sem áudio recebido. O transmissor precisa compartilhar uma guia e habilitar o áudio da guia.";
+    : "A transmissão está sem áudio.";
 }
 function credentials() {
   const roomId = new URLSearchParams(location.search).get("room");
@@ -51,11 +53,18 @@ async function getIceServers(roomId, token, role) {
 
 async function connect() {
   if (retrying) return;
+  let invite;
+  try { invite = credentials(); }
+  catch {
+    setStatus("Sem conexão");
+    setOverlay("Link incompleto", "Peça ao transmissor que copie o link completo no estúdio e envie novamente.", true);
+    return;
+  }
   retrying = true;
   $("retryButton").disabled = true;
   setOverlay("Conectando", "Aguarde enquanto estabelecemos uma conexão segura."); setStatus("Conectando à sala…");
   try {
-    const { roomId, token } = credentials();
+    const { roomId, token } = invite;
     const client = new SignalingClient();
     signal = client;
     client.addEventListener("signal", onSignal);
