@@ -1,0 +1,32 @@
+name: TH WebRTC endurance
+on:
+  push:
+    branches: [qa/webrtc-hour-20261216]
+    paths: ['qa/hour.cjs', '.github/workflows/th-hour.yml']
+permissions:
+  contents: read
+jobs:
+  viewer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify browser
+        run: google-chrome --version
+      - name: Prepare temporary viewer key
+        if: hashFiles('qa/hour.cjs') != ''
+        id: key
+        run: node qa/hour.cjs key
+      - uses: actions/upload-artifact@v4
+        if: steps.key.outputs.id != ''
+        with:
+          name: public-${{ steps.key.outputs.id }}
+          path: public.txt
+          retention-days: 1
+      - name: Run remote viewer
+        if: steps.key.outputs.id != ''
+        run: |
+          npm install --prefix "$RUNNER_TEMP/th" --ignore-scripts --no-audit --no-fund playwright-core@1.55.0
+          NODE_PATH="$RUNNER_TEMP/th/node_modules" node qa/hour.cjs test
