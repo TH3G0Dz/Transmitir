@@ -1,5 +1,8 @@
+import { RoomSignal } from "./webrtc/room-signal.js";
 import { SignalingClient } from "./webrtc/signaling-client.js";
 import { createViewerPeerConnection } from "./webrtc/peer-connection.js";
+import { rate } from "./webrtc/stats-monitor.js";
+import { playDirect } from "./webrtc/direct-viewer.js";
 const $ = (id) => document.getElementById(id);
 const video = $("remoteVideo");
 const overlay = $("viewerOverlay");
@@ -10,7 +13,58 @@ const fullscreenButton = $("fullscreenButton");
 const audioStatus = $("audioStatus");
 let signal = null;
 let peer = null;
+let statsChannel;
+let lastInbound;
+let closeDirect;
+const canvas = $("nativeVideo");
+setInterval(async () => {
+  const current = peer;
+  if (!current || !canvas.hidden) return;
+  try {
+    const report = await current.getStats();
+    if (current !== peer || !canvas.hidden) return;
+    const inbound = [...report.values()].find(s => s.type === "inbound-rtp" && (s.kind ?? s.mediaType) === "video");
+    if (!inbound) return;
+    const received = rate(inbound, lastInbound, "framesReceived");
+    const decoded = rate(inbound, lastInbound, "framesDecoded");
+    lastInbound = inbound;
+    if (received == null) return;
+    const fps = Math.round(received);
+    $("videoStats").textContent = `Recepção: ${fps} FPS` + (decoded == null ? "" : ` · Decodificação: ${Math.round(decoded)} FPS`);
+    if (statsChannel?.readyState === "open" && !statsChannel.bufferedAmount) statsChannel.send("fps:" + fps);
+  } catch { /* O espectador pode ter saído durante a leitura. */ }
+}, 2000);
 let retrying = false;
+let retryTimer;
+let recoveryAttempts = 0;
+let wasLive = false;
+let offerTimer;
+const fragment = new URLSearchParams(location.hash.slice(1));
+const fixed = fragment.has("key");
+
+function recover() {
+  if (retryTimer || overlay.classList.contains("ended")) return;
+  const delay = Math.min(30000, 1500 * 2 ** recoveryAttempts++);
+  setStatus("Reconectando…");
+  setOverlay("Reconectando", "Tentando voltar à mesma sala automaticamente.", false, true);
+  retryTimer = setTimeout(() => {
+    retryTimer = undefined;
+    if (peer?.connectionState === "connected") {
+      if (!playbackBlocked) overlay.classList.add("hidden");
+      setStatus("Ao vivo", true);
+      return;
+    }
+    cleanup();
+    void connect();
+  }, delay);
+}
+
+function endBroadcast(reason) {
+  wasLive = false;
+  cleanup();
+  setStatus("Transmissão encerrada");
+  setOverlay("Transmissão encerrada", reason, true);
+}
 let playbackBlocked = false;
 let pendingCandidates = [];
 let peerGeneration = 0;
@@ -40,6 +94,11 @@ function updateAudioStatus() {
     : "A transmissão está sem áudio.";
 }
 function credentials() {
+  if (fixed) {
+    const roomId = fragment.get("room"), token = fragment.get("key");
+    if (!/^[a-f0-9-]{36}$/.test(roomId) || !/^[\w-]{87}$/.test(token)) throw Error("Convite inválido");
+    return { roomId, token };
+  }
   const roomId = new URLSearchParams(location.search).get("room");
   const token = new URLSearchParams(location.hash.slice(1)).get("token");
   if (!roomId || !token) throw new Error("O link da sala está incompleto.");
@@ -65,20 +124,27 @@ async function connect() {
   setOverlay("Conectando", "Aguarde enquanto estabelecemos uma conexão segura."); setStatus("Conectando à sala…");
   try {
     const { roomId, token } = invite;
-    const client = new SignalingClient();
+    const client = fixed ? new RoomSignal() : new SignalingClient();
     signal = client;
-    client.addEventListener("signal", onSignal);
+    client.addEventListener("signal", event => { if (signal === client) void onSignal(event); });
     client.addEventListener("disconnected", () => {
-      if (signal === client && !overlay.classList.contains("ended")) fail("A conexão de sinalização foi interrompida. Toque em tentar novamente para voltar à sala.");
+      if (signal !== client || overlay.classList.contains("ended")) return;
+      if (peer?.connectionState === "connected") return;
+      if (fixed || wasLive) recover();
+      else if (!retrying) fail("Conexão interrompida. Tente novamente.");
     });
     await client.connect({ roomId, role: "viewer", token });
+    if (fixed) offerTimer = setTimeout(() => {
+      if (client === signal && peer?.connectionState !== "connected") recover();
+    }, 18000);
     setOverlay("Aguardando transmissão", "Você entrou na sala. A conexão de vídeo está sendo negociada.");
   } catch (error) {
     const unavailable = error.message === "room_unavailable";
     const message = unavailable
       ? "A transmissão não está disponível. Verifique se o link está correto e se o transmissor iniciou a sala."
       : error.message === "room_full_or_offline" ? "A sala está cheia ou o transmissor não está conectado." : error.message;
-    fail(message, unavailable);
+    if ((fixed || wasLive) && !unavailable) recover();
+    else fail(message, unavailable);
   } finally { retrying = false; $("retryButton").disabled = false; }
 }
 
@@ -92,24 +158,23 @@ async function onSignal(event) {
     }
     else if (message.type === "room-ended") {
       const reason = message.reason === "host_disconnected" ? "O transmissor não conseguiu reconectar à sala." : message.reason === "expired" ? "A sala expirou por inatividade." : "O transmissor encerrou a sala.";
-      cleanup(); setStatus("Transmissão encerrada"); setOverlay("Transmissão encerrada", reason, true);
+      endBroadcast(reason);
     } else if (message.type === "error") {
+      clearTimeout(offerTimer);
       const text = message.code === "room_full_or_offline" ? "A sala está cheia ou o transmissor não está conectado." : `Não foi possível entrar na sala (${message.code}).`;
+      if (peer?.connectionState === "connected") return;
       fail(text, message.code === "room_unavailable");
     }
-  } catch (error) { fail(`Falha ao iniciar o vídeo: ${error.message}`, true); }
+  } catch (error) { if (fixed || wasLive) recover(); else fail(`Falha ao iniciar o vídeo: ${error.message}`); }
 }
 
 async function acceptOffer(message) {
   const generation = ++peerGeneration;
-  const previous = peer;
-  peer = null;
-  video.srcObject = null;
-  previous?.close();
+  cleanupPeer(true);
   const client = signal;
   try {
     const { roomId, token } = credentials();
-    const iceServers = await getIceServers(roomId, token, "viewer");
+    const iceServers = fixed ? message.iceServers : await getIceServers(roomId, token, "viewer");
     if (generation !== peerGeneration || signal !== client || !client?.connected) return;
     let newPeer;
     newPeer = createViewerPeerConnection(iceServers, {
@@ -129,14 +194,49 @@ async function acceptOffer(message) {
       onStateChange: (connectionState) => {
         if (peer !== newPeer) return;
         if (connectionState === "connected") {
+          clearTimeout(retryTimer); retryTimer = undefined;
+          clearTimeout(offerTimer);
+          wasLive = true; recoveryAttempts = 0;
           updateAudioStatus();
           if (!playbackBlocked) overlay.classList.add("hidden");
           setStatus("Ao vivo", true);
-        } else if (connectionState === "failed") fail("A conexão falhou. Tente novamente ou peça ao transmissor para iniciar outra sala.");
+        } else if (connectionState === "failed") recover();
         else if (connectionState === "disconnected") { setStatus("Reconectando…"); setOverlay("Reconectando", "A conexão foi interrompida temporariamente."); }
-        else if (connectionState === "closed") fail("A conexão de vídeo foi encerrada. Tente novamente.");
+        else if (connectionState === "closed") recover();
       }
     });
+    newPeer.ondatachannel = ({ channel }) => {
+      if (channel.label === "th-h264" && peer === newPeer) {
+        closeDirect?.();
+        closeDirect = playDirect(channel, canvas, (fps, decoded, drawn, p95) => {
+          $("videoStats").textContent = `NVENC · Recepção: ${fps} FPS · Decodificação: ${decoded} FPS · Desenho: ${drawn} FPS · P95: ${p95 ?? "—"} ms`;
+          if (statsChannel?.readyState === "open") statsChannel.send("fps:" + fps);
+        }, playing => {
+          lastInbound = null;
+          $("videoStats").textContent = playing ? "DXGI + NVENC" : "";
+          if (playing) overlay.classList.add("hidden");
+        });
+        return;
+      }
+      if (channel.label !== "broadcast" || peer !== newPeer) return;
+      statsChannel = channel;
+      if (globalThis.VideoDecoder && globalThis.EncodedVideoChunk && !video.webkitEnterFullscreen) {
+        const ready = () => channel.send("h264-ready");
+        if (channel.readyState === "open") ready();
+        else channel.onopen = ready;
+      }
+      const leave = () => {
+        if (peer === newPeer && channel.readyState === "open") channel.send("leave");
+      };
+      window.addEventListener("pagehide", leave, { once: true });
+      channel.onmessage = ({ data }) => {
+        if (peer === newPeer && data === "ended") endBroadcast("O transmissor encerrou a sala.");
+      };
+      channel.onclose = () => {
+        window.removeEventListener("pagehide", leave);
+        if (peer === newPeer && !signal?.connected && newPeer.connectionState !== "connected") recover();
+      };
+    };
     peer = newPeer;
     await newPeer.setRemoteDescription(message.description);
     if (peer !== newPeer || generation !== peerGeneration || signal !== client) return;
@@ -151,8 +251,17 @@ async function acceptOffer(message) {
   }
 }
 
-function cleanupPeer() { const previous = peer; peer = null; pendingCandidates = []; video.srcObject = null; previous?.close(); }
-function cleanup() { peerGeneration += 1; cleanupPeer(); const previous = signal; signal = null; previous?.close(); }
+function cleanupPeer(keepCandidates = false) {
+  closeDirect?.();
+  closeDirect = null;
+  const previous = peer;
+  peer = statsChannel = lastInbound = null;
+  $("videoStats").textContent = "";
+  if (!keepCandidates) pendingCandidates = [];
+  video.srcObject = null;
+  previous?.close();
+}
+function cleanup() { clearTimeout(offerTimer); clearTimeout(retryTimer); retryTimer = undefined; peerGeneration += 1; cleanupPeer(); const previous = signal; signal = null; previous?.close(); }
 function fail(message, ended = false) {
   setStatus("Desconectado");
   setOverlay(ended ? "Sala indisponível" : "Conexão interrompida", message, ended, !ended);
@@ -207,4 +316,7 @@ document.addEventListener("fullscreenchange", () => setFullscreenLabel(Boolean(d
 document.addEventListener("webkitfullscreenchange", () => setFullscreenLabel(Boolean(document.webkitFullscreenElement)));
 video.addEventListener("webkitendfullscreen", () => { video.controls = false; setFullscreenLabel(false); });
 video.addEventListener("playing", () => { playbackBlocked = false; playButton.classList.add("hidden"); overlay.classList.add("hidden"); setStatus("Ao vivo", true); });
+window.addEventListener("pageshow", event => {
+  if (event.persisted) { cleanup(); void connect(); }
+});
 connect();

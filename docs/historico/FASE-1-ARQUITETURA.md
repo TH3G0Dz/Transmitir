@@ -1,5 +1,7 @@
 # Fase 1 — Arquitetura
 
+Documento histórico do servidor independente. Veja a [arquitetura atual](../ARQUITETURA.md).
+
 ## Fluxo proposto
 
 1. O transmissor cria a sala pelo endpoint HTTP. O backend cria identificador aleatório, token do transmissor, token de espectador e expiração.

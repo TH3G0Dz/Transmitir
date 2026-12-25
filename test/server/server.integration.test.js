@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
 
-const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function availablePort() {
@@ -121,3 +121,38 @@ test("API ICE exige credencial da sala e sinalização respeita limite global", 
     }
   }
 });
+
+for (const domain of ["test-104.trycloudflare.com", "abcd123.app.lhr.life", "tv.example.org"]) {
+  const quick = domain !== "tv.example.org";
+  test("host local e espectador via " + domain, async () => {
+    const port = await availablePort();
+    const baseUrl = "http://127.0.0.1:" + port;
+    const origin = "https://" + domain;
+    const child = spawn(process.execPath, ["server/index.js"], {
+      cwd: projectRoot,
+      env: { ...process.env, PORT: String(port), HOST: "127.0.0.1", PUBLIC_ORIGIN: baseUrl,
+        TRUST_PROXY_HOPS: "1", ALLOW_QUICK_TUNNEL: String(quick), TH_PROXY_ORIGIN: quick ? "" : origin, TH_INSTANCE: "test" },
+      stdio: "ignore"
+    });
+    let host, viewer;
+    try {
+      await waitForServer(baseUrl, child, () => "");
+      assert.equal((await (await fetch(baseUrl + "/api/health")).json()).instance, "test");
+      const created = await fetch(baseUrl + "/api/rooms", { method: "POST", headers: { origin: baseUrl } });
+      assert.equal(created.status, 201);
+      const { roomId, hostToken, viewerToken } = await created.json();
+      const url = "ws://127.0.0.1:" + port + "/signal";
+      host = new WebSocket(url, { origin: baseUrl });
+      await join(host, { type: "join", roomId, role: "host", token: hostToken });
+      viewer = new WebSocket(url, { origin, headers: { host: domain, "x-forwarded-proto": "https" } });
+      const result = await join(viewer, { type: "join", roomId, role: "viewer", token: viewerToken });
+      assert.equal(result.role, "viewer");
+      const denied = await fetch(baseUrl + "/api/rooms", { method: "POST", headers: { origin: "https://unknown.example.org" } });
+      assert.equal(denied.status, 403);
+    } finally {
+      viewer?.close();
+      host?.close();
+      child.kill();
+    }
+  });
+}

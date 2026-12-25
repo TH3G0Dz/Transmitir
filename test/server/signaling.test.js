@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { RoomManager } from "../server/rooms/room-manager.js";
-import { SlidingWindowLimiter } from "../server/security/rate-limit.js";
-import { handleConnection } from "../server/signaling/message-router.js";
+import { RoomManager } from "../../server/rooms/room-manager.js";
+import { SlidingWindowLimiter } from "../../server/security/rate-limit.js";
+import { handleConnection } from "../../server/signaling/message-router.js";
 
 class FakeSocket extends EventEmitter {
   readyState = 1;
@@ -97,5 +97,46 @@ test("host pode reconectar na janela de 30 segundos e retoma viewers existentes"
   await new Promise((resolve) => setTimeout(resolve, 35));
   assert.equal(manager.get(room.id), null);
   assert.equal(last(viewer, "room-ended").reason, "host_disconnected");
+  assert.equal(viewer.readyState, 3);
+});
+
+test("sala ativa permanece aberta por sete dias simulados mesmo após perder o túnel do espectador", () => {
+  let now = 0;
+  const manager = new RoomManager({ now: () => now });
+  const room = manager.createRoom();
+  const deps = { roomManager: manager, limiter: new SlidingWindowLimiter({ windowMs: 60000, limit: 50 }) };
+  const host = new FakeSocket(), viewer = new FakeSocket();
+  handleConnection(host, deps);
+  handleConnection(viewer, deps);
+  host.message({ type: "join", role: "host", roomId: room.id, token: room.hostToken });
+  viewer.message({ type: "join", role: "viewer", roomId: room.id, token: room.viewerToken });
+  for (; now < 7 * 86400000; now += 25000) {
+    if (now === 1500000) viewer.close();
+    host.emit("pong");
+    assert.equal(manager.cleanupExpired(), 0);
+  }
+  assert.ok(manager.authorize(room.id, "viewer", room.viewerToken));
+  assert.equal(manager.get(room.id).host.socket, host);
+  assert.equal(last(host, "viewer-left").viewerCount, 0);
+  host.message({ type: "end", target: "" });
+  assert.equal(manager.size, 0);
+});
+
+test("apenas o transmissor pode recusar entrada quando as vagas estão ocupadas por conexões diretas", () => {
+  const manager = new RoomManager({ maxViewers: 2 });
+  const room = manager.createRoom();
+  const deps = { roomManager: manager, limiter: new SlidingWindowLimiter({ windowMs: 60000, limit: 50 }) };
+  const host = new FakeSocket(), viewer = new FakeSocket();
+  handleConnection(host, deps);
+  handleConnection(viewer, deps);
+  host.message({ type: "join", role: "host", roomId: room.id, token: room.hostToken });
+  assert.equal(last(host, "joined").maxViewers, 2);
+  viewer.message({ type: "join", role: "viewer", roomId: room.id, token: room.viewerToken });
+  const reject = { type: "reject-viewer", target: last(viewer, "joined").viewerId };
+  viewer.message(reject);
+  assert.equal(last(viewer, "error").code, "host_only");
+  assert.equal(viewer.readyState, 1);
+  host.message(reject);
+  assert.equal(last(viewer, "error").code, "room_full_or_offline");
   assert.equal(viewer.readyState, 3);
 });

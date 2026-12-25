@@ -1,0 +1,7 @@
+amostra;perfil;fps_canal_nativo_host;fps_recebidos;fps_decodificados;fps_desenhados;p95_intervalo_desenho_ms
+1;1080p60;27;30;31;25;87
+2;1080p60;27;28;28;28;54
+3;1080p60;28;27;27;27;48
+4;1080p60;26;27;27;27;48
+5;1080p60;28;27;27;27;47
+6;1080p60;27;27;27;27;45

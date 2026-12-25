@@ -5,9 +5,9 @@ const ROOM_RESERVATION_TTL_MS = 5 * 60 * 1000;
 
 export class RoomManager {
   #rooms = new Map();
-  constructor({ ttlSeconds = 43200, maxViewers = 4, maxRooms = 500, now = Date.now } = {}) {
+  constructor({ ttlSeconds = 43200, maxViewers = 10, maxRooms = 500, now = Date.now } = {}) {
     this.ttlMs = ttlSeconds * 1000;
-    this.maxViewers = maxViewers;
+    this.maxViewers = Math.min(maxViewers, 10);
     this.maxRooms = maxRooms;
     this.now = now;
   }

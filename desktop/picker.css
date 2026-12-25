@@ -1,16 +1,16 @@
 .picker { padding: 26px; }
-.picker-head { display: flex; align-items: start; justify-content: space-between; gap: 22px; padding-bottom: 20px; border-bottom: 2px solid var(--ink); }
+.picker-head { display: flex; align-items: start; justify-content: space-between; gap: 22px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
 .picker-head h1, .loading h1 { font: 620 2rem/1.12 var(--display); letter-spacing: -.035em; }
 .picker-head p, .loading p { max-width: 49ch; margin-top: 8px; color: var(--muted); line-height: 1.5; }
 .picker-actions { display: flex; flex: none; gap: 8px; }
 #sourceStatus { margin: 15px 0; color: var(--muted); font-size: 14px; }
 .sources { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 14px; }
-.source { overflow: hidden; min-width: 0; border: 1px solid var(--edge); border-radius: 5px; padding: 0; background: var(--surface); color: var(--ink); text-align: left; }
-.source:hover { border-color: var(--accent); background: #f1eee4; }
+.source { overflow: hidden; min-width: 0; border: 1px solid var(--edge); border-radius: 10px; padding: 0; background: var(--surface); color: var(--ink); text-align: left; }
+.source:hover { border-color: var(--accent); background: #223338; }
 .source img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: var(--monitor); }
 .source-name, .source-kind { display: block; padding-inline: 12px; }
 .source-name { margin: 10px 0 2px; overflow-wrap: anywhere; font-size: 15px; font-weight: 650; }
-.source-kind { margin-bottom: 10px; color: var(--muted); font-size: 12px; }
+.source-kind { margin-bottom: 12px; color: var(--accent); font-size: 12px; }
 .loading-page { display: grid; place-items: center; padding: 24px; }
 .loading { width: min(100%, 460px); }
 .loading h1 { margin-top: 30px; font-size: 2.6rem; }

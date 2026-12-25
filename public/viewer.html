@@ -3,20 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#181d1c">
+  <meta name="theme-color" content="#101419">
   <title>Sala do espectador — TH Transmissões</title>
   <link rel="stylesheet" href="/css/styles.css">
   <script type="module" src="/js/viewer.js"></script>
 </head>
 <body class="viewer-body">
   <header class="shell masthead">
-    <a class="brand" href="/" aria-label="TH Transmissões — início"><span class="brand-mark" aria-hidden="true">TH</span>Transmissões</a>
+    <div class="brand"><span class="brand-mark">TH</span>Transmissões</div>
     <span id="viewerStatus" class="viewer-status" role="status"><i aria-hidden="true"></i> Conectando à sala…</span>
   </header>
   <main class="shell viewer-main">
     <h1>Sala do espectador</h1>
     <div class="viewer-video-wrap">
       <video id="remoteVideo" aria-label="Transmissão ao vivo" autoplay muted playsinline webkit-playsinline></video>
+      <canvas id="nativeVideo" hidden aria-label="Transmissão ao vivo por NVENC"></canvas>
       <div id="viewerOverlay" class="viewer-overlay">
         <div class="overlay-content" role="status">
           <div class="spinner" aria-hidden="true"></div>
@@ -31,7 +32,7 @@
         <button id="fullscreenButton" class="icon-button" type="button" aria-label="Entrar em tela cheia">Tela cheia</button>
       </div>
     </div>
-    <p id="audioStatus" class="viewer-footnote" role="status">Aguardando o áudio da fonte.</p>
+    <p class="viewer-footnote"><span id="audioStatus" role="status">Aguardando o áudio da fonte.</span> <span id="videoStats"></span></p>
   </main>
 </body>
 </html>

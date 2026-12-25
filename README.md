@@ -1,129 +1,61 @@
 # TH Transmissões
 
-Aplicativo desktop para Windows que compartilha uma tela ou janela ao vivo. O transmissor trabalha dentro do app; espectadores assistem pelo link privado no navegador, sem instalar nada.
+Compartilhe uma tela ou janela do Windows com até 10 espectadores. Quem assiste abre o convite no navegador, sem instalar o aplicativo nem criar conta.
 
-## Usar no Windows
+**[Baixar TH Transmissões 1.0.9 para Windows x64](https://github.com/TH3G0Dz/Transmitir/releases/download/v1.0.9/TH-Transmissoes-Setup-1.0.9.exe)** · [Notas da versão](docs/releases/1.0.9.md) · [Todas as versões](https://github.com/TH3G0Dz/Transmitir/releases)
 
-1. Baixe o instalador disponível na [página de releases](https://github.com/TH3G0Dz/Transmitir/releases/latest) ou utilize o instalador gerado localmente.
-2. Instale e abra **TH Transmissões**.
-3. Aguarde o app preparar o endereço seguro.
-4. Clique em **Iniciar transmissão** e escolha uma tela ou janela.
-5. Copie o link exibido e envie aos espectadores.
+O instalador não tem assinatura digital. Confira o [SHA-256](docs/releases/1.0.9.md#verificar-o-instalador) antes de executar.
 
-O `.exe` inclui o app, Node.js e Cloudflare Tunnel. O computador precisa somente de Windows 10/11 e internet.
+## Começar uma transmissão
 
-Ao fechar a janela durante uma transmissão, o app fica na bandeja e continua funcionando. Clique no ícone da bandeja para reabrir. Use **Sair** no menu da bandeja para encerrar o app e o túnel.
+1. Instale o aplicativo e abra **TH Transmissões**.
+2. Selecione a qualidade do vídeo. Para compartilhar som, marque **Compartilhar áudio** antes de escolher a fonte.
+3. Clique em **Iniciar transmissão** e selecione a janela ou o monitor.
+4. Clique em **Copiar** e envie o convite completo, inclusive o trecho depois de `#`. Quem recebe o link pode entrar enquanto a sala estiver ativa.
+5. Use **Mudar fonte** para trocar a imagem sem mudar o convite. Clique em **Encerrar transmissão** para fechar a sala.
 
-Na primeira execução, o Firewall do Windows pode perguntar sobre acesso de rede. O app escuta somente no próprio computador e usa uma conexão de saída; não precisa liberar acesso público ou privado.
+**Fechar a janela durante a transmissão mantém o aplicativo ativo na bandeja.** Clique no ícone para reabrir o estúdio. Para sair completamente, use **Sair** no menu da bandeja.
 
-O Quick Tunnel cria um endereço temporário. Ao reabrir o app, compartilhe o novo link. O computador transmissor precisa permanecer ligado.
+## Escolher a fonte
 
-## Desenvolvimento
+| Objetivo | Fonte | Áudio |
+|---|---|---|
+| Mostrar um jogo com captura dedicada em uma GPU NVIDIA compatível | Tela inteira | Sem áudio do aplicativo |
+| Compartilhar um programa ou navegador com som | Janela | Inclui o processo e seus filhos, possivelmente outras guias ou janelas |
+| Compartilhar uma única guia com som | Guia no estúdio web | Autorize o áudio no seletor do navegador |
 
-Requisitos: Node.js 20.6+, Git e `cloudflared.exe` instalado ou indicado em `CLOUDFLARED_PATH`.
+A captura de áudio por processo requer Windows com build 20348 ou posterior. O monitor inteiro mostra tudo o que aparecer nele, inclusive notificações. Mantenha a aceleração de hardware do navegador ligada. Conteúdo protegido pode aparecer em preto.
 
-Para compilar o capturador de áudio no Windows, instale o Visual Studio Build Tools com C++ x64 e Windows SDK 10.0.20348 ou posterior. O instalador já inclui o capturador compilado.
+## O que mudou na 1.0.9
 
-Abra o PowerShell e execute:
+- Estúdio escuro com prévia maior, ações fixas e convite no painel lateral.
+- Captura do monitor por DXGI e codificação H.264 por NVENC. O app mantém o vídeo WebRTC padrão para janelas e clientes incompatíveis.
+- Player com métricas de recepção e decodificação. No modo dedicado, veja também a taxa de desenho e o intervalo entre quadros.
+- Perfis de até 180 FPS em 1080p. O resultado depende da fonte, GPU, rede e tela do espectador.
 
-```powershell
-git clone https://github.com/TH3G0Dz/Transmitir.git
-cd Transmitir
-Copy-Item .env.example .env
-npm.cmd install
-```
+O indicador **DXGI + NVENC** aparece quando o player confirma o primeiro quadro desenhado. Ele identifica o caminho de vídeo. A presença de quadros gerados por DLSS continua sem confirmação.
 
-Abra o aplicativo desktop em desenvolvimento:
+## Assistir e resolver problemas
 
-```powershell
-npm.cmd run prepare:audio
-npm.cmd run desktop
-```
+Abra o convite no navegador e clique em **Ativar som** se houver áudio. O [player público](https://th-transmissoes.earlycurl4.chatgpt.site) precisa do link completo para identificar a sala.
 
-Gere o instalador independente:
-
-```powershell
-npm.cmd run dist:win
-```
-
-O arquivo final fica em `release\TH-Transmissoes-Setup-1.0.3.exe`. O instalador cria o atalho **TH Transmissões** na área de trabalho.
-
-## Como a transmissão funciona
-
-1. O aplicativo pede ao transmissor uma tela ou janela e captura somente a fonte escolhida.
-2. O servidor cria uma sala temporária e gera um link com credencial de acesso para os espectadores.
-3. O transmissor e cada espectador usam o WebSocket para trocar informações necessárias à conexão. O servidor também envia sinais periódicos para manter a sala ativa.
-4. O áudio e o vídeo são enviados por WebRTC. Normalmente seguem diretamente do transmissor para cada espectador; se a rede exigir TURN, o tráfego de mídia passa pelo serviço TURN configurado.
-5. Cada espectador recebe uma cópia do fluxo. Por isso, mais espectadores exigem mais upload do computador transmissor.
-
-O túnel público disponibiliza a página e o servidor de sinalização; ele não hospeda nem distribui automaticamente o vídeo. As salas ficam em memória: reiniciar o servidor encerra as salas em andamento. Enquanto o transmissor permanecer conectado, a validade da sala é renovada e não há limite fixo de duração. Uma queda momentânea do WebSocket do transmissor tem uma janela de 30 segundos para reconexão; se ele não voltar, a sala termina. Uma sala criada e não iniciada expira em até cinco minutos. Salas inativas também expiram pelo período definido em `ROOM_TTL_SECONDS` (12 horas por padrão).
-
-## Qualidade, áudio e fontes
-
-- O painel oferece perfis de 720p, 1080p e 1440p. Os valores de Mbps são limites máximos; o dispositivo e a conexão determinam o valor real.
-- O app tenta preservar a resolução quando a conexão fica limitada. Uma conexão com pouco upload ainda pode reduzir a qualidade.
-- Em P2P, o perfil padrão pode usar até cerca de 8 Mbps de upload por espectador. Quatro espectadores podem exigir aproximadamente 32 Mbps de upload, além da sobrecarga da rede.
-- O áudio começa desmarcado. Marque **Compartilhar áudio da fonte** antes de iniciar ou mudar a fonte. O monitor mostra se há uma faixa de áudio.
-- No app Windows, escolher uma janela compartilha o som do processo que a possui e dos seus filhos. Outras janelas ou guias do mesmo aplicativo podem ser ouvidas. Essa captura requer suporte ao loopback por processo (build 20348 ou posterior). A tela inteira e as fontes sem suporte são transmitidas sem áudio.
-- Para isolar uma única guia, abra o estúdio no navegador, escolha a guia e habilite o áudio no seletor. Janelas e telas inteiras escolhidas pelo navegador ficam sem áudio.
-- **Mudar tela ou janela** substitui a fonte nas conexões atuais. A mudança não cria outra sala nem troca o link.
-
-## Segurança e privacidade
-
-- O aplicativo só captura a tela depois da escolha explícita do transmissor.
-- O link do espectador funciona como credencial: qualquer pessoa que o receber poderá tentar entrar enquanto a sala estiver ativa. Compartilhe-o apenas com quem você deseja convidar.
-- A configuração STUN/TURN é entregue somente após autenticação com o token da sala; respostas com credenciais TURN não são armazenadas em cache.
-- O app não grava a mídia. O servidor mantém salas e credenciais apenas em memória.
-- WebRTC normalmente cifra a mídia durante o transporte. Isso não impede que um espectador grave ou filme a tela por outros meios.
-- Não publique o arquivo `.env` nem compartilhe segredos TURN. O `.gitignore` exclui `.env` do repositório.
-
-## Configuração
-
-Copie `.env.example` para `.env`. Variáveis usadas com mais frequência:
-
-| Variável | Para que serve |
+| Sintoma | O que verificar |
 |---|---|
-| `HOST` e `PORT` | Endereço de escuta e porta do servidor local. O padrão usa `127.0.0.1:3000`. |
-| `PUBLIC_ORIGIN` | Origem pública usada nos links. Em produção deve usar HTTPS. |
-| `ALLOW_QUICK_TUNNEL` | Permite aceitar o domínio Quick Tunnel encaminhado pelo proxy local. Use `true` apenas ao utilizar esse túnel. |
-| `TRUST_PROXY_HOPS` | Quantidade de proxies confiáveis. Para o Quick Tunnel local, use `1`. |
-| `ROOM_TTL_SECONDS` | Prazo de inatividade antes de expirar uma sala. Padrão: 12 horas; a sala ativa renova esse prazo. |
-| `MAX_VIEWERS` | Máximo de espectadores por sala. Padrão: quatro. |
-| `MAX_ROOMS` | Máximo de salas simultâneas em memória. |
-| `MAX_TOTAL_CONNECTIONS` | Limite global de conexões de sinalização simultâneas. Padrão: 1.000. |
-| `STUN_URLS` | Servidores STUN usados para procurar um caminho WebRTC direto. |
-| `TURN_URLS` e `TURN_SHARED_SECRET` | Serviço TURN e segredo usado para gerar credenciais temporárias, caso seja necessário retransmitir mídia. |
-| `TURN_CREDENTIAL_TTL_SECONDS` | Duração das credenciais TURN. Padrão: 12 horas, para permitir sessões longas quando o tráfego usar TURN. |
+| Link incompleto | Copie o convite novamente. Cada nova transmissão cria outro link. |
+| Janela ausente | Restaure a janela minimizada e clique em **Atualizar**. |
+| Sem áudio | Marque a opção de áudio e selecione novamente a janela ou guia. |
+| Vídeo travando | Comece em 720p60 e compare captura, envio e recepção. Cada espectador consome upload adicional. |
+| Falha apenas em outra rede | Confira firewall e conectividade WebRTC. Redes restritivas podem precisar de TURN. |
 
-STUN sozinho não conecta todas as redes. Para redes restritivas, configure TURN. As portas de TURN precisam estar liberadas no servidor e no firewall.
+## Documentação
 
-## Publicar em um servidor próprio
-
-Para uma implantação persistente, use um servidor Linux com domínio, HTTPS/WSS e, se necessário, TURN. Este projeto inclui Docker Compose, Caddy e coturn como base. Siga o guia detalhado em [docs/DEPLOY-PUBLICO.md](docs/DEPLOY-PUBLICO.md). Um Quick Tunnel é prático para testar, mas não substitui uma hospedagem permanente.
-
-## Testes
-
-Com as dependências instaladas, execute:
-
-```powershell
-npm.cmd test
-```
-
-Os testes automatizados verificam configuração, desktop, tokens, salas, expiração, autenticação ICE, limites, reconexão e sinalização. Eles não substituem um teste real entre redes diferentes.
-
-## Diagnóstico rápido
-
-- **O comando `npm` é bloqueado pelo PowerShell:** use `npm.cmd`, como nos exemplos.
-- **O aplicativo não abre:** reinstale o `.exe` e confirme que o antivírus não bloqueou o app ou `cloudflared.exe`.
-- **O endereço público não funciona:** confira a internet e se firewall ou antivírus bloquearam o Cloudflare Tunnel.
-- **A sala fica indisponível:** inicie a transmissão antes de abrir o link e compartilhe o link completo mostrado pelo painel. Reiniciar o servidor encerra a sala antiga.
-- **O espectador entra, mas não vê vídeo:** teste primeiro na mesma rede; confira firewall, NAT e configuração TURN.
-- **Sem áudio:** marque **Compartilhar áudio da fonte**, escolha novamente uma janela compatível no app ou uma guia no navegador e confira o estado abaixo da prévia. O espectador pode usar **Ativar som**.
-- **O navegador não aparece na lista:** restaure a janela; janelas minimizadas ou em outra área de trabalho não são oferecidas pelo Windows. Depois clique em **Atualizar**.
-- **Imagem travando ou perdendo qualidade:** confira o upload do transmissor, a quantidade de espectadores, o perfil selecionado e o uso de CPU.
+- [Transmissão, qualidade, som e privacidade](docs/TRANSMISSAO.md)
+- [Medições e limites dos testes](docs/medicoes/README.md)
+- [Instalação para desenvolvimento e geração do instalador](docs/DESENVOLVIMENTO.md)
+- [Arquitetura e mapa do projeto](docs/ARQUITETURA.md)
+- [Configuração e proxy próprio](docs/CONFIGURACAO.md) · [Servidor com Docker, Caddy e coturn](docs/DEPLOY-PUBLICO.md)
+- [Histórico de versões](CHANGELOG.md) · [Processo de release](docs/releases/README.md)
 
 ## Licença
 
-Os autores distribuem o código próprio do TH Transmissões sob a [licença MIT](LICENSE). Inclua a licença e o aviso de copyright ao redistribuir cópias ou partes substanciais.
-
-O instalador também distribui componentes com licenças próprias. Os avisos de Electron e Chromium ficam no diretório de instalação. A pasta `resources/licenses` reúne a MIT do projeto, os avisos das dependências npm e os do cloudflared com seu runtime Go. O uso do serviço de túnel está sujeito aos [termos da Cloudflare](https://www.cloudflare.com/terms/).
+Código próprio sob a [licença MIT](LICENSE). Veja os [avisos de terceiros](licenses), a [licença da fonte Public Sans](public/css/OFL.txt) e os arquivos de licença distribuídos com Electron e Chromium.

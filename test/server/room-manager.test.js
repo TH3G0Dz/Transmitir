@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { RoomManager } from "../server/rooms/room-manager.js";
+import { RoomManager } from "../../server/rooms/room-manager.js";
 
 test("cria sala com tokens distintos e valida autorização", () => {
   const manager = new RoomManager({ ttlSeconds: 60, maxViewers: 2 });
@@ -51,3 +51,14 @@ test("sala sem transmissor expira após curta reserva e ganha TTL normal ao cone
   assert.ok(manager.get(active.id));
 });
 
+
+test("dez espectadores simultâneos, recusa do 11º e reaproveitamento da vaga", () => {
+  const manager = new RoomManager();
+  const { id } = manager.createRoom();
+  manager.attachHost(id, {}, "host");
+  for (let i = 1; i <= 10; i++) assert.ok(manager.addViewer(id, {}, "viewer-" + i));
+  assert.equal(manager.addViewer(id, {}, "viewer-11"), false);
+  manager.removeParticipant(id, "viewer-2");
+  assert.ok(manager.addViewer(id, {}, "viewer-11"));
+  assert.equal(manager.get(id).viewers.size, 10);
+});

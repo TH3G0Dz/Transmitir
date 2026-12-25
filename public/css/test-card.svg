@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600">
+  <defs>
+    <pattern id="grid" width="50" height="50" patternUnits="userSpaceOnUse">
+      <path d="M50 0H0V50" fill="none" stroke="#25303c"/>
+      <path d="M0 4V0H4" fill="none" stroke="#455461"/>
+    </pattern>
+    <pattern id="ticks" width="10" height="12" patternUnits="userSpaceOnUse">
+      <path d="M0 0V12" stroke="#566576" stroke-width="2"/>
+    </pattern>
+  </defs>
+  <rect width="1000" height="600" fill="url(#grid)"/>
+  <g fill="none" stroke="#3a4b59">
+    <circle cx="500" cy="300" r="200"/>
+    <circle cx="500" cy="300" r="148"/>
+    <path d="M0 300H1000M500 0V600" stroke-dasharray="4 6"/>
+    <path d="M185 110h-25v25m655-25h25v25M185 490h-25v-25m655 25h25v-25" stroke="#678092" stroke-width="2"/>
+    <path d="M190 300h20m-10-10v20m590-10h20m-10-10v20" stroke="#91a4b6" stroke-width="2"/>
+    <circle cx="500" cy="300" r="105" fill="#101921"/>
+    <circle cx="500" cy="300" r="115" stroke-dasharray="1 5" stroke-width="6"/>
+  </g>
+  <path fill="url(#ticks)" d="M250 294h110v12H250zm390 0h110v12H640z"/>
+  <path fill="#e2ecf0" d="M416 156h24v16h-24z"/>
+  <path fill="#ffce72" d="M440 156h24v16h-24z"/>
+  <path fill="#70ccea" d="M464 156h24v16h-24z"/>
+  <path fill="#62e2c1" d="M488 156h24v16h-24z"/>
+  <path fill="#ba91e0" d="M512 156h24v16h-24z"/>
+  <path fill="#f5807f" d="M536 156h24v16h-24z"/>
+  <path fill="#668aed" d="M560 156h24v16h-24z"/>
+  <path stroke="#62e2c1" stroke-width="3" fill="none" d="M450 438h25l6-9 8 17 10-31 10 39 8-24 7 8h26"/>
+</svg>

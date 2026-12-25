@@ -14,10 +14,13 @@ export function getSupportedVideoCodecs(senderType = globalThis.RTCRtpSender) {
 export function preferEfficientVideoCodec(transceiver) {
   if (typeof transceiver?.setCodecPreferences !== "function") return null;
   try {
-    const codecs = transceiver.receiver?.getCapabilities?.("video")?.codecs;
+    const codecs = globalThis.RTCRtpReceiver?.getCapabilities?.("video")?.codecs;
+    const order = transceiver.sender?.track?.contentHint === "motion"
+      ? ["video/h264", "video/vp8", "video/vp9", "video/av1"]
+      : EFFICIENT_CODEC_ORDER;
     if (!codecs?.length) return null;
     const rank = (mimeType) => {
-      const index = EFFICIENT_CODEC_ORDER.indexOf(mimeType?.toLowerCase());
+      const index = order.indexOf(mimeType?.toLowerCase());
       return index < 0 ? EFFICIENT_CODEC_ORDER.length : index;
     };
     const ordered = [...codecs].sort((a, b) => rank(a.mimeType) - rank(b.mimeType));

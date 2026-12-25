@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseClientMessage } from "../server/signaling/protocol.js";
-import { validateJoin } from "../server/rooms/room-validation.js";
-import { createTurnCredentials, verifyToken, tokenDigest } from "../server/security/tokens.js";
-import { SlidingWindowLimiter } from "../server/security/rate-limit.js";
-import { loadConfig } from "../server/config.js";
+import { parseClientMessage } from "../../server/signaling/protocol.js";
+import { validateJoin } from "../../server/rooms/room-validation.js";
+import { createTurnCredentials, verifyToken, tokenDigest } from "../../server/security/tokens.js";
+import { SlidingWindowLimiter } from "../../server/security/rate-limit.js";
+import { loadConfig } from "../../server/config.js";
 
 test("valida mensagens de sinalização e rejeita JSON ou payloads inválidos", () => {
   assert.equal(parseClientMessage("{").error, "invalid_json");
@@ -38,6 +38,10 @@ test("valida configuração de produção e permite ajustar limites", () => {
   assert.equal(defaults.roomTtlSeconds, 43_200);
   assert.equal(defaults.turnCredentialTtlSeconds, 43_200);
   assert.equal(defaults.maxTotalConnections, 1000);
+  assert.equal(defaults.maxViewers, 10);
+  assert.throws(() => loadConfig({ MAX_VIEWERS: "11" }), /MAX_VIEWERS/);
+  assert.ok(defaults.stunUrls.includes("stun:stun.cloudflare.com:3478"));
+  assert.ok(defaults.stunUrls.includes("stun:stun.l.google.com:19302"));
   assert.throws(() => loadConfig({ NODE_ENV: "production", PUBLIC_ORIGIN: "http://example.test" }), /HTTPS/);
   assert.throws(() => loadConfig({ MAX_VIEWERS: "4oops" }), /MAX_VIEWERS/);
   const settings = loadConfig({ NODE_ENV: "production", PUBLIC_ORIGIN: "https://example.test", MAX_VIEWERS: "8", STUN_URLS: "stun:one, stun:two" });

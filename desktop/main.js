@@ -1,12 +1,17 @@
+import { launchPublicTunnel } from "./public-tunnel.js";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { createServer } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, Menu, nativeImage, session, Tray } from "electron";
-import { extractTunnelUrl, sameOrigin } from "./runtime.js";
+import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, Menu, nativeImage, session, Tray, powerSaveBlocker } from "electron";
+import { manageTunnel, proxyOrigin, sameOrigin, waitForHealth } from "./runtime.js";
 import { selectedWindowHandle, startWindowAudio } from "./window-audio.js";
+import { configureVideo } from "./video.js";
+import { screen } from "electron";
+import { installDirectVideo } from "./direct-video.js";
 
+configureVideo(app);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const preload = path.join(here, "preload.cjs");
 const icon = path.join(here, "assets", "icon.png");
@@ -15,14 +20,16 @@ let pickerWindow;
 let pickerResolve;
 let pickerSources = new Map();
 let serverProcess;
-let tunnelProcess;
+let tunnel;
+let network = { message: "Preparando acesso público…" };
 let tray;
-let publicOrigin;
+let localOrigin;
 let broadcasting = false;
 let quitting = false;
 let balloonShown = false;
 let audioGrant = null;
 let windowAudio = null;
+let grantVideo;
 
 function releaseAudio() {
   audioGrant = null;
@@ -33,26 +40,13 @@ function releaseAudio() {
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 if (!hasSingleInstanceLock) app.quit();
 
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function availablePort() {
   const probe = createServer();
-  await new Promise((resolve, reject) => probe.listen(0, "127.0.0.1", (error) => error ? reject(error) : resolve()));
+  await new Promise((resolve, reject) => probe.once("error", reject).listen(0, "127.0.0.1", (error) => error ? reject(error) : resolve()));
   const { port } = probe.address();
   await new Promise((resolve, reject) => probe.close((error) => error ? reject(error) : resolve()));
   return port;
-}
-
-async function waitForHealth(url, timeoutMs) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    try {
-      const response = await fetch(`${url}/api/health`);
-      if (response.ok && (await response.json()).service === "webshare") return;
-    } catch { /* Serviço ainda iniciando. */ }
-    await wait(250);
-  }
-  throw new Error(`O serviço não respondeu em ${Math.round(timeoutMs / 1000)} segundos.`);
 }
 
 function cloudflaredPath() {
@@ -66,23 +60,13 @@ function cloudflaredPath() {
   return candidates.find(existsSync);
 }
 
-function waitForTunnel(child) {
-  return new Promise((resolve, reject) => {
-    let output = "";
-    const timeout = setTimeout(() => reject(new Error("O endereço público não foi criado em 60 segundos.")), 60_000);
-    const read = (chunk) => {
-      output = `${output}${chunk}`.slice(-20_000);
-      const url = extractTunnelUrl(output);
-      if (url) { clearTimeout(timeout); resolve(url); }
-    };
-    child.stdout.on("data", read);
-    child.stderr.on("data", read);
-    child.once("error", (error) => { clearTimeout(timeout); reject(error); });
-    child.once("exit", (code) => { clearTimeout(timeout); reject(new Error(`O túnel encerrou com código ${code}.`)); });
-  });
-}
-
+let sleepBlocker;
 function setBroadcasting(active) {
+  if (active && sleepBlocker === undefined) sleepBlocker = powerSaveBlocker.start("prevent-app-suspension");
+  if (!active && sleepBlocker !== undefined) {
+    powerSaveBlocker.stop(sleepBlocker);
+    sleepBlocker = undefined;
+  }
   broadcasting = active;
   const status = broadcasting ? "Transmitindo em segundo plano" : "Pronto";
   tray?.setContextMenu(Menu.buildFromTemplate([
@@ -161,17 +145,21 @@ async function chooseSource() {
 }
 
 function configureCapture() {
-  const trusted = (webContents, origin) => webContents === mainWindow?.webContents && sameOrigin(origin, publicOrigin);
+  const encoder = path.join(app.isPackaged ? process.resourcesPath : path.join(here, "..", "vendor"), "dxgi-nvenc.exe");
+  grantVideo = installDirectVideo(ipcMain, screen, encoder, frame =>
+    frame && frame === mainWindow?.webContents.mainFrame && sameOrigin(frame.url, localOrigin));
+  const trusted = (webContents, origin) => webContents === mainWindow?.webContents && sameOrigin(origin, localOrigin);
   session.defaultSession.setPermissionCheckHandler((webContents, permission, origin) =>
     ["display-capture", "clipboard-sanitized-write"].includes(permission) && trusted(webContents, origin));
   session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) =>
     callback(["display-capture", "clipboard-sanitized-write"].includes(permission) && trusted(webContents, details.requestingUrl)));
   session.defaultSession.setDisplayMediaRequestHandler(async (request, callback) => {
-    if (!sameOrigin(request.securityOrigin, publicOrigin) || request.frame !== mainWindow?.webContents.mainFrame || !request.userGesture) return callback({});
+    if (!sameOrigin(request.securityOrigin, localOrigin) || request.frame !== mainWindow?.webContents.mainFrame || !request.userGesture) return callback({});
     try {
       const source = await chooseSource();
       if (!source || request.frame !== mainWindow?.webContents.mainFrame) return callback({});
       releaseAudio();
+      grantVideo(source);
       audioGrant = request.audioRequested ? selectedWindowHandle(source.id) : null;
       callback({ video: source });
     } catch { callback({}); }
@@ -187,17 +175,17 @@ function createWindow() {
     show: false,
     title: "TH Transmissões",
     icon,
-    backgroundColor: "#f5f4ee",
-    webPreferences: { preload, contextIsolation: true, nodeIntegration: false, sandbox: true }
+    backgroundColor: "#101419",
+    webPreferences: { preload, contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false }
   });
   mainWindow.setMenuBarVisibility(false);
   mainWindow.loadFile(path.join(here, "loading.html"));
   mainWindow.once("ready-to-show", () => mainWindow.show());
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   mainWindow.webContents.on("did-start-navigation", (details) => {
-    if (details.isMainFrame && !details.isSameDocument) { releaseAudio(); setBroadcasting(false); }
+    if (details.isMainFrame && !details.isSameDocument) { grantVideo?.(null); releaseAudio(); setBroadcasting(false); }
   });
-  mainWindow.webContents.on("render-process-gone", releaseAudio);
+  mainWindow.webContents.on("render-process-gone", () => { grantVideo?.(null); releaseAudio(); setBroadcasting(false); });
   const hideToTray = (event) => {
     event.preventDefault();
     mainWindow.hide();
@@ -219,8 +207,12 @@ function createWindow() {
 }
 
 async function startServices() {
-  const port = await availablePort();
-  const localOrigin = `http://127.0.0.1:${port}`;
+  const proxy = proxyOrigin(process.env.TH_PROXY_ORIGIN);
+  const fixed = !proxy && process.env.TH_TEMPORARY_TUNNEL !== "true";
+  const port = proxy ? Number(process.env.TH_PROXY_PORT || 18364) : await availablePort();
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Porta do proxy inválida.");
+  const instance = crypto.randomUUID();
+  localOrigin = `http://127.0.0.1:${port}`;
   const serverEntry = path.join(app.getAppPath(), "server", "index.js");
   serverProcess = spawn(process.execPath, [serverEntry], {
     cwd: app.isPackaged ? app.getPath("userData") : app.getAppPath(),
@@ -232,38 +224,64 @@ async function startServices() {
       HOST: "127.0.0.1",
       PORT: String(port),
       PUBLIC_ORIGIN: localOrigin,
+      TH_INSTANCE: instance,
+      TH_PROXY_ORIGIN: proxy ?? "",
       TRUST_PROXY_HOPS: "1",
-      ALLOW_QUICK_TUNNEL: "true"
+      TH_FIXED_PLAYER: String(fixed),
+      ALLOW_QUICK_TUNNEL: String(!proxy && !fixed)
     },
-    stdio: ["ignore", "pipe", "pipe"]
+    stdio: "ignore"
   });
-  await waitForHealth(localOrigin, 30_000);
-  const executable = cloudflaredPath();
-  if (!executable) throw new Error("cloudflared.exe não foi encontrado no aplicativo.");
-  tunnelProcess = spawn(executable, ["tunnel", "--no-autoupdate", "--url", localOrigin], {
-    cwd: app.getPath("userData"), windowsHide: true, stdio: ["ignore", "pipe", "pipe"]
+  const startup = new AbortController();
+  serverProcess.once("error", error => startup.abort(error));
+  serverProcess.once("exit", () => startup.abort(new Error("O servidor local encerrou. Verifique se a porta está livre.")));
+  try { await waitForHealth(localOrigin, 30_000, startup.signal, instance); }
+  catch (error) { throw startup.signal.reason ?? error; }
+  if (fixed) network = { fixed, message: "Convite único por transmissão" };
+  await mainWindow.loadURL(localOrigin + (fixed ? "/host.html?fixed=1" : "/host.html"));
+  if (quitting || fixed) return;
+  tunnel = manageTunnel({
+    proxy, instance,
+    launch(attempt) {
+      if (attempt % 2 === 1) return launchPublicTunnel(port, app.isPackaged ? process.resourcesPath : here);
+      const executable = cloudflaredPath();
+      if (!executable || !existsSync(executable)) throw new Error("cloudflared.exe não encontrado.");
+      return spawn(executable, ["tunnel", "--no-autoupdate", "--url", localOrigin], {
+        cwd: app.getPath("userData"), windowsHide: true, stdio: ["ignore", "pipe", "pipe"]
+      });
+    },
+    publish(state) {
+      network = state;
+      if (!mainWindow.isDestroyed()) mainWindow.webContents.send("desktop:network", state);
+    }
   });
-  publicOrigin = await waitForTunnel(tunnelProcess);
-  await waitForHealth(publicOrigin, 120_000);
-  await mainWindow.loadURL(`${publicOrigin}/host.html`);
+  void tunnel.connect();
 }
 
+ipcMain.on("desktop:network-request", (event, retry) => {
+  const frame = event.senderFrame;
+  if (!frame || frame !== mainWindow?.webContents.mainFrame || !sameOrigin(frame.url, localOrigin)) return;
+  if (retry && network.retry) void tunnel?.connect();
+  else event.reply("desktop:network", network);
+});
+
 function stopServices() {
+  grantVideo?.(null);
   releaseAudio();
   finishPicker(null);
-  tunnelProcess?.kill();
+  tunnel?.stop();
   serverProcess?.kill();
 }
 
 ipcMain.on("desktop:broadcasting", (event, active) => {
   if (event.sender === mainWindow?.webContents) {
-    if (!active) releaseAudio();
+    if (!active) { grantVideo?.(null); releaseAudio(); }
     setBroadcasting(active === true);
   }
 });
 ipcMain.handle("desktop:start-window-audio", async (event) => {
   const frame = event.senderFrame;
-  if (!frame || frame !== mainWindow?.webContents.mainFrame || !sameOrigin(frame.url, publicOrigin) || !audioGrant) return null;
+  if (!frame || frame !== mainWindow?.webContents.mainFrame || !sameOrigin(frame.url, localOrigin) || !audioGrant) return null;
   const handle = audioGrant;
   audioGrant = null;
   const executable = app.isPackaged ? path.join(process.resourcesPath, "window-audio.exe") : path.join(app.getAppPath(), "vendor", "window-audio.exe");

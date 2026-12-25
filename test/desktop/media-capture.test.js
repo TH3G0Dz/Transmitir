@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { selectedWindowHandle } from "../desktop/window-audio.js";
-import { captureScreen } from "../public/js/webrtc/media-capture.js";
+import { selectedWindowHandle } from "../../desktop/window-audio.js";
+import { captureScreen } from "../../public/js/webrtc/media-capture.js";
 
 test("somente uma janela selecionada pode autorizar o áudio por processo", () => {
   assert.equal(selectedWindowHandle("window:12345:0"), "12345");

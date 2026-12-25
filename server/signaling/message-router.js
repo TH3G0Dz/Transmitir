@@ -55,7 +55,7 @@ export function handleConnection(socket, { roomManager, limiter, hostReconnectGr
           send(socket, "error", { code: "host_already_connected" }); socket.close(1008, "Host connected"); return;
         }
         clearHostReconnect(message.roomId);
-        send(socket, "joined", { role: "host", viewerCount: room.viewers.size, viewerIds: [...room.viewers.keys()] });
+        send(socket, "joined", { role: "host", maxViewers: roomManager.maxViewers, viewerCount: room.viewers.size, viewerIds: [...room.viewers.keys()] });
         return;
       }
       if (!roomManager.addViewer(message.roomId, socket, state.id)) {
@@ -100,6 +100,15 @@ function routeSignal(socket, state, message, roomManager) {
   }
   const room = roomManager.get(state.roomId);
   if (!room) { send(socket, "error", { code: "room_unavailable" }); socket.close(1008, "Unavailable"); return; }
+  if (message.type === "reject-viewer") {
+    if (state.role !== "host") return send(socket, "error", { code: "host_only" });
+    const viewer = room.viewers.get(message.target);
+    if (viewer) {
+      send(viewer, "error", { code: "room_full_or_offline" });
+      viewer.close(1008, "Room full");
+    }
+    return;
+  }
   let target;
   if (state.role === "host") target = room.viewers.get(message.target);
   else if (room.host?.participantId === message.target) target = room.host.socket;

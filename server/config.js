@@ -25,7 +25,7 @@ export function loadConfig(env = process.env) {
     nodeEnv: production ? "production" : "development",
     publicOrigin: parsedOrigin.origin,
     roomTtlSeconds: integer(env, "ROOM_TTL_SECONDS", 43200, 300, 604800),
-    maxViewers: integer(env, "MAX_VIEWERS", 4, 1, 100),
+    maxViewers: integer(env, "MAX_VIEWERS", 10, 1, 10),
     maxRooms: integer(env, "MAX_ROOMS", 500, 1, 100000),
     maxConnectionsPerIp: integer(env, "MAX_CONNECTIONS_PER_IP", 20, 2, 500),
     maxTotalConnections: integer(env, "MAX_TOTAL_CONNECTIONS", 1000, 1, 100000),
@@ -34,7 +34,7 @@ export function loadConfig(env = process.env) {
     maxMessageBytes: integer(env, "MAX_MESSAGE_BYTES", 65536, 1024, 1048576),
     rateLimitWindowMs: integer(env, "RATE_LIMIT_WINDOW_MS", 60000, 1000, 3600000),
     rateLimitMessages: integer(env, "RATE_LIMIT_MESSAGES", 120, 10, 10000),
-    stunUrls: list(env.STUN_URLS ?? "stun:stun.l.google.com:19302"),
+    stunUrls: list(env.STUN_URLS ?? "stun:stun.cloudflare.com:3478,stun:stun.l.google.com:19302,stun:stun1.l.google.com:19302"),
     turnUrls: list(env.TURN_URLS ?? ""),
     turnSharedSecret: env.TURN_SHARED_SECRET ?? "",
     turnCredentialTtlSeconds: integer(env, "TURN_CREDENTIAL_TTL_SECONDS", 43200, 60, 86400)

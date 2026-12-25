@@ -11,7 +11,8 @@ export async function applySenderBitrate(sender, profileKey) {
     if (!parameters.encodings?.length) parameters.encodings = [{}];
     parameters.encodings[0].maxBitrate = profile.bitrate;
     parameters.encodings[0].priority = "high";
-    parameters.degradationPreference = "maintain-resolution";
+    parameters.encodings[0].maxFramerate = profile.fps;
+    parameters.degradationPreference = sender.track.contentHint === "motion" ? "maintain-framerate" : "maintain-resolution";
     await sender.setParameters(parameters);
     return true;
   } catch {

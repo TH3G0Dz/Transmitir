@@ -8,7 +8,7 @@ export function parseClientMessage(raw) {
     return { error: "invalid_message" };
   }
   if (data.type === "join") return { message: data };
-  if (!["offer", "answer", "ice", "end"].includes(data.type)) return { error: "unknown_type" };
+  if (!["offer", "answer", "ice", "end", "reject-viewer"].includes(data.type)) return { error: "unknown_type" };
   if (typeof data.target !== "string" || data.target.length > 80) return { error: "invalid_target" };
   if (data.type === "offer" || data.type === "answer") {
     if (!data.description || data.description.type !== data.type ||

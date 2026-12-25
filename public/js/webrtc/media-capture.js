@@ -2,6 +2,8 @@ export const QUALITY_PROFILES = Object.freeze({
   "720p60": { label: "720p · 60 FPS", width: 1280, height: 720, fps: 60, bitrate: 6_000_000 },
   "1080p30": { label: "1080p · 30 FPS", width: 1920, height: 1080, fps: 30, bitrate: 8_000_000 },
   "1080p60": { label: "1080p · 60 FPS", width: 1920, height: 1080, fps: 60, bitrate: 12_000_000 },
+  "1080p120": { label: "1080p · até 120 FPS", width: 1920, height: 1080, fps: 120, bitrate: 24_000_000 },
+  "1080p180": { label: "1080p · até 180 FPS", width: 1920, height: 1080, fps: 180, bitrate: 36_000_000 },
   "1440p60": { label: "1440p · 60 FPS", width: 2560, height: 1440, fps: 60, bitrate: 20_000_000 }
 });
 
@@ -51,7 +53,7 @@ export async function captureScreen(profileKey, includeAudio) {
   if (!navigator.mediaDevices?.getDisplayMedia) throw new Error("Este dispositivo não oferece captura de tela compatível.");
   // A chamada começa diretamente após o clique do usuário, como exige a plataforma.
   const stream = await navigator.mediaDevices.getDisplayMedia({
-    video: { width: { ideal: profile.width }, height: { ideal: profile.height }, frameRate: { ideal: profile.fps, max: profile.fps } },
+    video: videoConstraints(profile),
     audio: includeAudio,
     systemAudio: "exclude",
     windowAudio: "exclude",
@@ -75,13 +77,22 @@ export function setCaptureContentHint(stream, hint) {
   catch { return false; }
 }
 
+function videoConstraints({ width, height, fps }) {
+  return { width: { ideal: width }, height: { ideal: height }, frameRate: { ideal: fps, max: fps } };
+}
+
 export async function applyCaptureProfile(stream, profileKey) {
   const track = stream.getVideoTracks()[0];
   if (!track) return;
   const profile = QUALITY_PROFILES[profileKey] ?? QUALITY_PROFILES["1080p30"];
   try {
-    await track.applyConstraints({ width: { ideal: profile.width }, height: { ideal: profile.height }, frameRate: { ideal: profile.fps, max: profile.fps } });
-  } catch { /* A fonte e a plataforma podem ignorar ajustes após a escolha inicial. */ }
+    await track.applyConstraints(videoConstraints(profile));
+    return profileKey;
+  } catch {
+    // A fonte e a plataforma podem ignorar ajustes após a escolha inicial.
+    if (profile.fps > 60 && track.readyState === "live") return applyCaptureProfile(stream, "1080p60");
+    return null;
+  }
 }
 
 export function stopMedia(stream) {

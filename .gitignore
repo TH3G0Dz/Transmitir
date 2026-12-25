@@ -9,4 +9,7 @@ dist/
 vendor/cloudflared.exe
 vendor/window-audio.exe
 vendor/window-audio.obj
+vendor/dxgi-nvenc.exe
+vendor/dxgi-nvenc.obj
+vendor/dxgi-nvenc.pdb
 vendor/npm-notices.txt

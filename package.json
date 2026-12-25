@@ -1,6 +1,6 @@
 {
   "name": "webshare",
-  "version": "1.0.3",
+  "version": "1.0.9",
   "license": "MIT",
   "private": true,
   "description": "Compartilhamento de tela P2P via WebRTC com sinalização própria.",
@@ -16,8 +16,9 @@
     "prepare:icon": "node scripts/prepare-icon.js",
     "prepare:cloudflared": "node scripts/prepare-cloudflared.js",
     "prepare:audio": "scripts\\build-window-audio.cmd",
+    "prepare:video": "scripts\\build-video.cmd",
     "prepare:notices": "node scripts/prepare-notices.js",
-    "dist:win": "npm run prepare:icon && npm run prepare:cloudflared && npm run prepare:audio && npm run prepare:notices && electron-builder --win nsis --x64",
+    "dist:win": "npm run prepare:icon && npm run prepare:cloudflared && npm run prepare:audio && npm run prepare:video && npm run prepare:notices && electron-builder --win nsis --x64",
     "test": "node --test"
   },
   "dependencies": {
@@ -39,7 +40,9 @@
       "package.json"
     ],
     "extraResources": [
+      { "from": "desktop/known_hosts", "to": "known_hosts" },
       { "from": "vendor/window-audio.exe", "to": "window-audio.exe" },
+      { "from": "vendor/dxgi-nvenc.exe", "to": "dxgi-nvenc.exe" },
       { "from": "LICENSE", "to": "licenses/TH-Transmissoes.txt" },
       { "from": "licenses", "to": "licenses" },
       { "from": "vendor/npm-notices.txt", "to": "licenses/npm.txt" },

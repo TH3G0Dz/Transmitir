@@ -1,3 +1,4 @@
+import { realtimeUrl } from "../public/js/webrtc/service.js";
 import { createServer } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,6 +11,8 @@ import { createTurnCredentials } from "./security/tokens.js";
 import { SlidingWindowLimiter } from "./security/rate-limit.js";
 import { handleConnection } from "./signaling/message-router.js";
 
+const fixedPlayer = process.env.TH_FIXED_PLAYER === "true" && config.host === "127.0.0.1" && !config.allowQuickTunnel && !process.env.TH_PROXY_ORIGIN;
+const proxyOrigin = process.env.TH_PROXY_ORIGIN || null;
 const here = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.resolve(here, "../public");
 const app = express();
@@ -28,12 +31,13 @@ function parseTunnelOrigin(protocolHeader, hostHeader) {
     const host = hostHeader.split(",")[0].trim().toLowerCase();
     if (protocol !== "https" || !host || /[\\/@\s]/.test(host)) return null;
     const candidate = new URL(`https://${host}`);
-    if (candidate.hostname === "trycloudflare.com" || !candidate.hostname.endsWith(".trycloudflare.com")) return null;
+    if (!/^[a-z0-9-]+\.(?:trycloudflare\.com|(?:app\.)?lhr\.life)$/.test(candidate.hostname)) return null;
     return candidate.origin;
   } catch { return null; }
 }
 
 function publicOriginFromHeaders(headers, fallback = config.publicOrigin) {
+  if (proxyOrigin && headers.host === new URL(proxyOrigin).host) return proxyOrigin;
   if (config.allowQuickTunnel && config.trustProxyHops > 0) {
     const host = headers["x-forwarded-host"] ?? headers.host;
     const originProtocol = typeof headers.origin === "string" ? (() => {
@@ -51,8 +55,8 @@ function requestPublicOrigin(req) {
 }
 
 function isAllowedOrigin(origin, headers) {
-  if (typeof origin !== "string") return config.nodeEnv !== "production" && !config.allowQuickTunnel;
-  return origin === config.publicOrigin || (config.allowQuickTunnel && origin === publicOriginFromHeaders(headers, null));
+  if (typeof origin !== "string") return config.nodeEnv !== "production" && !config.allowQuickTunnel && !proxyOrigin;
+  return origin === config.publicOrigin || ((config.allowQuickTunnel || proxyOrigin) && origin === publicOriginFromHeaders(headers, null));
 }
 
 app.disable("x-powered-by");
@@ -64,20 +68,21 @@ app.use((req, res, next) => {
   if (config.nodeEnv === "production" && req.secure) res.setHeader("Strict-Transport-Security", "max-age=31536000");
   res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
   const socketOrigin = requestPublicOrigin(req).replace(/^https:/, "wss:").replace(/^http:/, "ws:");
-  res.setHeader("Content-Security-Policy", `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' ${socketOrigin}; object-src 'none'; base-uri 'self'; frame-ancestors 'none'`);
+  res.setHeader("Content-Security-Policy", `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' ${socketOrigin} ${new URL(realtimeUrl).origin}; object-src 'none'; base-uri 'self'; frame-ancestors 'none'`);
   next();
 });
 app.use(express.json({ limit: "8kb", strict: true }));
 
-app.get("/api/health", (_req, res) => res.json({ status: "ok", service: "webshare", runtimeVersion: 5 }));
+app.get("/api/health", (_req, res) => res.json({ status: "ok", service: "webshare", runtimeVersion: 5, instance: process.env.TH_INSTANCE }));
 app.get("/api/config", (_req, res) => res.json({ maxViewers: config.maxViewers, roomTtlSeconds: config.roomTtlSeconds }));
 app.post("/api/ice", (req, res) => {
-  if ((config.nodeEnv === "production" || config.allowQuickTunnel) && !isAllowedOrigin(req.get("origin"), req.headers)) {
+  if ((config.nodeEnv === "production" || config.allowQuickTunnel || proxyOrigin) && !isAllowedOrigin(req.get("origin"), req.headers)) {
     return res.status(403).json({ error: "origin_not_allowed" });
   }
   if (!iceLimiter.consume(req.ip ?? "unknown")) return res.status(429).json({ error: "rate_limited" });
   const credentials = { ...(req.body ?? {}), type: "join" };
-  if (!validateJoin(credentials) || !rooms.authorize(credentials.roomId, credentials.role, credentials.token)) {
+  const localStudio = fixedPlayer && req.get("origin") === config.publicOrigin && req.get("host") === new URL(config.publicOrigin).host;
+  if (!localStudio && (!validateJoin(credentials) || !rooms.authorize(credentials.roomId, credentials.role, credentials.token))) {
     return res.status(403).json({ error: "room_unavailable" });
   }
   const iceServers = [];
@@ -90,7 +95,7 @@ app.post("/api/ice", (req, res) => {
   res.json({ iceServers });
 });
 app.post("/api/rooms", (req, res) => {
-  if ((config.nodeEnv === "production" || config.allowQuickTunnel) && !isAllowedOrigin(req.get("origin"), req.headers)) {
+  if ((config.nodeEnv === "production" || config.allowQuickTunnel || proxyOrigin) && !isAllowedOrigin(req.get("origin"), req.headers)) {
     return res.status(403).json({ error: "origin_not_allowed" });
   }
   const key = req.ip ?? "unknown";
@@ -105,6 +110,12 @@ app.post("/api/rooms", (req, res) => {
     viewerUrl: `${requestPublicOrigin(req)}/viewer.html?room=${room.id}#token=${room.viewerToken}`
   });
 });
+if (fixedPlayer) {
+  app.get(["/host", "/host.html"], (req, res, next) => {
+    if (req.query.fixed !== "1") return res.redirect("/host.html?fixed=1");
+    next();
+  });
+}
 app.use(express.static(publicDir, { extensions: ["html"], maxAge: config.nodeEnv === "production" ? "1h" : 0 }));
 app.use((req, res) => res.status(404).json({ error: "not_found" }));
 
