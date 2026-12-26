@@ -39,6 +39,16 @@ O indicador **DXGI + NVENC** aparece quando o player confirma o primeiro quadro 
 
 Abra o convite no navegador e clique em **Ativar som** se houver áudio. O [player público](https://th-transmissoes.earlycurl4.chatgpt.site) precisa do link completo para identificar a sala.
 
+### Tela cheia no celular
+
+Toque em **Tela cheia** abaixo do vídeo. Os botões do TH saem da tela para deixar as legendas visíveis. A imagem mantém a proporção original com o celular na vertical ou na horizontal. Podem aparecer faixas pretas nas bordas.
+
+Para voltar à visualização normal, toque na imagem. Se o iPhone abrir o player nativo, use o controle de saída do iOS. Para ajustar o som da transmissão, volte aos botões abaixo do vídeo.
+
+Se o convite já estava aberto antes da correção, recarregue a página. Não é preciso reinstalar o aplicativo.
+
+### Problemas comuns
+
 | Sintoma | O que verificar |
 |---|---|
 | Link incompleto | Copie o convite novamente. Cada nova transmissão cria outro link. |

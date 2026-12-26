@@ -279,42 +279,42 @@ playButton.addEventListener("click", async () => {
   try { await video.play(); playbackBlocked = false; }
   catch { setOverlay("Reprodução bloqueada", "Toque novamente ou verifique se o navegador permite reproduzir este vídeo.", false); }
 });
-function setFullscreenLabel(fullscreen) {
-  fullscreenButton.textContent = fullscreen ? "Sair da tela cheia" : "Tela cheia";
-  fullscreenButton.setAttribute("aria-label", fullscreen ? "Sair da tela cheia" : "Entrar em tela cheia");
-}
-async function toggleFullscreen() {
-  const target = document.querySelector(".viewer-video-wrap");
-  const fullscreen = document.fullscreenElement || document.webkitFullscreenElement || target.classList.contains("immersive");
-  if (fullscreen) {
-    target.classList.remove("immersive");
+const player = document.querySelector(".viewer-video-wrap");
+async function exitPlayer() {
+  if (document.fullscreenElement === player) await document.exitFullscreen();
+  else if (document.webkitFullscreenElement === player) document.webkitExitFullscreen();
+  else if (player.classList.contains("immersive")) {
+    player.classList.remove("immersive");
     document.body.classList.remove("viewer-immersive");
-    try {
-      if (document.exitFullscreen) await document.exitFullscreen();
-      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
-    } catch { /* Sai do modo visual local mesmo se o navegador negar a API. */ }
-    setFullscreenLabel(false);
-    return;
+    fullscreenButton.focus({ preventScroll: true });
   }
-
-  // iPhone Safari supports fullscreen playback on the video, but not arbitrary page elements.
-  if (!document.fullscreenEnabled && typeof video.webkitEnterFullscreen === "function") {
-    try { video.controls = true; video.webkitEnterFullscreen(); setFullscreenLabel(true); return; } catch { video.controls = false; /* Tenta o modo visual abaixo. */ }
-  }
-  if (typeof target.requestFullscreen === "function") {
-    try { await target.requestFullscreen(); setFullscreenLabel(true); return; } catch { /* Usa a alternativa de tela expandida. */ }
-  }
-  if (typeof video.webkitEnterFullscreen === "function") {
-    try { video.controls = true; video.webkitEnterFullscreen(); setFullscreenLabel(true); return; } catch { video.controls = false; /* Usa a alternativa de tela expandida. */ }
-  }
-  target.classList.add("immersive");
-  document.body.classList.add("viewer-immersive");
-  setFullscreenLabel(true);
 }
-fullscreenButton.addEventListener("click", () => { void toggleFullscreen(); });
-document.addEventListener("fullscreenchange", () => setFullscreenLabel(Boolean(document.fullscreenElement)));
-document.addEventListener("webkitfullscreenchange", () => setFullscreenLabel(Boolean(document.webkitFullscreenElement)));
-video.addEventListener("webkitendfullscreen", () => { video.controls = false; setFullscreenLabel(false); });
+
+fullscreenButton.addEventListener("click", async () => {
+  try {
+    if (player.requestFullscreen && document.fullscreenEnabled) {
+      await player.requestFullscreen();
+      return;
+    }
+    if (player.webkitRequestFullscreen && document.webkitFullscreenEnabled) {
+      player.webkitRequestFullscreen();
+      return;
+    }
+    // iPhone Safari supports fullscreen playback on the video, but not arbitrary page elements.
+    if (canvas.hidden && video.webkitEnterFullscreen && video.readyState >= 1) {
+      video.webkitEnterFullscreen();
+      return;
+    }
+  } catch { /* Usa a alternativa de tela expandida. */ }
+  player.classList.add("immersive");
+  document.body.classList.add("viewer-immersive");
+});
+player.addEventListener("click", (event) => {
+  if (!event.target.closest("button")) void exitPlayer();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && player.classList.contains("immersive")) void exitPlayer();
+});
 video.addEventListener("playing", () => { playbackBlocked = false; playButton.classList.add("hidden"); overlay.classList.add("hidden"); setStatus("Ao vivo", true); });
 window.addEventListener("pageshow", event => {
   if (event.persisted) { cleanup(); void connect(); }

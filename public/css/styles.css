@@ -145,17 +145,21 @@ details .field { padding-bottom: 18px; }
 .viewer-main { width: min(100%, 1600px); margin: auto; padding: 16px var(--gap); }
 .viewer-main h1 { font-size: 1.15rem; margin-bottom: 12px; }
 .viewer-video-wrap { position: relative; aspect-ratio: 16/9; width: 100%; min-height: min(320px, 64dvh); max-height: calc(100dvh - 200px); background: black; border-radius: 10px; overflow: hidden; }
-.viewer-overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; gap: 14px; overflow: auto; padding: 18px 16px 74px; background: var(--surface); text-align: center; }
+.viewer-overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; gap: 14px; overflow: auto; padding: 18px 16px; background: var(--surface); text-align: center; }
 .overlay-content { margin-top: auto; }
 .viewer-overlay::after { content: ""; margin-bottom: auto; }
 .overlay-content p { max-width: 46ch; color: var(--muted); margin-top: 6px; }
 .spinner { margin: 0 auto 12px; width: 30px; height: 30px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--accent); }
 .ended .spinner { display: none; }
-.viewer-controls { position: absolute; bottom: max(12px, env(safe-area-inset-bottom)); right: max(12px, env(safe-area-inset-right)); display: flex; gap: 8px; }
+.viewer-controls { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; padding: 8px 0; }
 .icon-button { background: #101419ed; padding-inline: 12px; }
 .viewer-footnote { margin-top: 10px; }
 .viewer-immersive { overflow: hidden; }
-.viewer-video-wrap:is(:fullscreen, :-webkit-full-screen, .immersive) { position: fixed; z-index: 10000; inset: 0; width: 100vw; height: 100dvh; min-height: 0; max-height: none; border-radius: 0; }
+.viewer-video-wrap:is(:fullscreen, :-webkit-full-screen, .immersive) { position: fixed; z-index: 10000; inset: 0; width: 100%; height: 100%; min-height: 0; max-height: none; border-radius: 0; }
+.viewer-video-wrap:is(:fullscreen, :-webkit-full-screen, .immersive) :is(video, canvas) {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.viewer-immersive .viewer-controls { display: none; }
 @media (max-width: 970px) {
   .stats-row > div { padding-inline: 6px; }
   .stats-row dt { font-size: .75rem; }
@@ -179,13 +183,14 @@ details .field { padding-bottom: 18px; }
   .brand-mark { font-size: 1.4rem; }
   .monitor-status, .notice { font-size: .8rem; }
   .action-stack button { font-size: .84rem; }
-  .viewer-controls { right: 6px; gap: 6px; }
+  .viewer-controls { gap: 6px; }
   .icon-button { font-size: .83rem; }
 }
 @media (orientation: landscape) and (max-height: 540px) {
   .viewer-body .masthead, .viewer-main h1, .viewer-footnote { position: absolute; width: 1px; height: 1px; padding: 0; margin: 0; overflow: hidden; clip-path: inset(50%); }
-  .viewer-main { padding: 0; }
-  .viewer-video-wrap { height: 100dvh; max-height: none; border-radius: 0; }
+  .viewer-main { display: flex; flex-direction: column; height: 100dvh; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .viewer-video-wrap { flex: 1; min-height: 0; max-height: none; border-radius: 0; }
+  .viewer-controls { padding-inline: 8px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   button, .button, select, summary { transition: background-color 150ms, border-color 150ms, color 150ms; }
